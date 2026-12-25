@@ -320,6 +320,25 @@ window.LunarSim = window.LunarSim || {};
     return s * 0.25;
   }
 
+  // Exact analytic screen-space cotangent frame (guarantees consistent UV-aligned tangent normals on every face!)
+  mat3 cotangentFrame(vec3 N, vec3 p, vec2 uv) {
+    vec3 dp1 = dFdx(p);
+    vec3 dp2 = dFdy(p);
+    vec2 duv1 = dFdx(uv);
+    vec2 duv2 = dFdy(uv);
+    vec3 dp2perp = cross(dp2, N);
+    vec3 dp1perp = cross(N, dp1);
+    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+    float maxSq = max(dot(T, T), dot(B, B));
+    if (maxSq < 1e-10) {
+      vec3 fallbackT = normalize(cross(abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), N));
+      return mat3(fallbackT, cross(N, fallbackT), N);
+    }
+    float invmax = inversesqrt(maxSq);
+    return mat3(T * invmax, B * invmax, N);
+  }
+
   void main() {
     // Material ID packed into vCol.a:
     // 0.00 = White ceramic/thermal paint
@@ -332,11 +351,9 @@ window.LunarSim = window.LunarSim || {};
     // 1.00 = Emissive LED / beacon
     float matId = vCol.a;
     vec3 N = normalize(vWorldNorm);
+    if (!gl_FrontFacing) N = -N;
     vec3 V = normalize(uCamPos - vWorldPos);
     vec3 L = normalize(uSunDir);
-
-    vec3 T = normalize(cross(abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), N));
-    vec3 B = cross(N, T);
 
     vec3 albedo = vCol.rgb;
     float metallic = 0.05;
@@ -349,10 +366,13 @@ window.LunarSim = window.LunarSim || {};
       emissive = vCol.rgb * (2.6 + uEmissiveBoost * 3.0);
       roughness = 0.14;
     } else if (matId > 0.75) {
-      // Woven titanium chevron lunar tire (locked strictly to mesh UVs)
-      vec4 tAlb = texture(uTireAlbedo, vec2(vUv.x * 2.0, vUv.y));
-      vec3 tN = texture(uTireNormal, vec2(vUv.x * 2.0, vUv.y)).xyz * 2.0 - 1.0;
-      N = normalize(T * tN.x * 0.85 + B * tN.y * 0.85 + N);
+      // Woven titanium chevron lunar tire (exact UV cotangent frame - zero flipped normals on any tire angle!)
+      vec2 tireUv = vec2(vUv.x * 2.0, vUv.y);
+      vec4 tAlb = texture(uTireAlbedo, tireUv);
+      vec3 tN = texture(uTireNormal, tireUv).xyz * 2.0 - 1.0;
+      tN.xy *= 0.85;
+      mat3 TBN = cotangentFrame(N, vWorldPos, tireUv);
+      N = normalize(TBN * normalize(tN));
       albedo = tAlb.rgb * vCol.rgb;
       metallic = 0.62;
       roughness = tAlb.a;
@@ -367,10 +387,12 @@ window.LunarSim = window.LunarSim || {};
       metallic = 0.22;
       roughness = 0.30;
     } else if (matId > 0.32) {
-      // Crinkled Gold Kapton MLI Foil (strictly object-space triplanar-like coords so texture NEVER swims!)
+      // Crinkled Gold Kapton MLI Foil (object-space UV + exact cotangent frame -> zero swimming & zero reversed lighting!)
       vec2 kapUv = vUv * 2.0 + vec2(vLocalPos.x * 0.65 + vLocalPos.y * 0.45, vLocalPos.z * 0.65 - vLocalPos.y * 0.35);
       vec3 kN = texture(uKaptonNormal, kapUv).xyz * 2.0 - 1.0;
-      N = normalize(T * kN.x * 0.92 + B * kN.y * 0.92 + N);
+      kN.xy *= 0.92;
+      mat3 TBN = cotangentFrame(N, vWorldPos, kapUv);
+      N = normalize(TBN * normalize(kN));
       albedo = vec3(1.0, 0.76, 0.24) * vCol.rgb;
       metallic = 0.95;
       roughness = 0.24;

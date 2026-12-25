@@ -296,8 +296,9 @@ window.LunarSim = window.LunarSim || {};
         for (let s = 0; s < segs; s++) {
           const a = base + r * (segs + 1) + s;
           const b = a + segs + 1;
-          if (side === 0) indices.push(a, b, a + 1, a + 1, b, b + 1);
-          else indices.push(a, a + 1, b, a + 1, b + 1, b);
+          // Outward CCW winding matching sign (+1 = concave top face +Y, -1 = convex bottom face -Y)
+          if (side === 0) indices.push(a, a + 1, b, a + 1, b + 1, b);
+          else indices.push(a, b, a + 1, a + 1, b, b + 1);
         }
       }
     }
@@ -399,11 +400,12 @@ window.LunarSim = window.LunarSim || {};
         const b = a + 1;
         const c = a + stride;
         const d = c + 1;
-        indices.push(a, c, b, b, c, d);
+        // Outward CCW winding as ring winds CCW from bottom-center -> right -> top -> left and z increases
+        indices.push(a, b, c, b, d, c);
       }
     }
 
-    // Compute smooth side normals from adjacent triangles
+    // Compute smooth outward side normals from adjacent triangles
     const e1 = Vec3.create(), e2 = Vec3.create(), fn = Vec3.create();
     const accN = new Float32Array(positions.length);
     for (let i = 0; i < indices.length; i += 3) {
@@ -414,6 +416,17 @@ window.LunarSim = window.LunarSim || {};
       for (const k of [i0, i1, i2]) {
         accN[k] += fn[0]; accN[k + 1] += fn[1]; accN[k + 2] += fn[2];
       }
+    }
+    // Weld seam normals where i=0 meets i=nRing along bottom centerline
+    for (let s = 0; s < nSec; s++) {
+      const k0 = (s * stride) * 3;
+      const k1 = (s * stride + nRing) * 3;
+      const nx = accN[k0] + accN[k1];
+      const ny = accN[k0 + 1] + accN[k1 + 1];
+      const nz = accN[k0 + 2] + accN[k1 + 2];
+      accN[k0] = accN[k1] = nx;
+      accN[k0 + 1] = accN[k1 + 1] = ny;
+      accN[k0 + 2] = accN[k1 + 2] = nz;
     }
     for (let i = 0; i < accN.length; i += 3) {
       const l = Math.hypot(accN[i], accN[i + 1], accN[i + 2]) || 1;

@@ -1,0 +1,381 @@
+/* SELENE-IV Photorealistic Lunar Rover Simulator - Artemis Telemetry HUD */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, monospace;
+  color: #e8edf2;
+}
+
+#glCanvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: grab;
+}
+#glCanvas:active {
+  cursor: grabbing;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: opacity 0.25s ease;
+}
+#hud.hud-hidden {
+  opacity: 0;
+}
+
+.hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.panel {
+  background: rgba(8, 12, 18, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 6px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.mission-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mission-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mission-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38e8ff;
+  box-shadow: 0 0 8px #38e8ff;
+}
+.mission-sub {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: rgba(210, 224, 240, 0.72);
+}
+
+.top-controls {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hud-btn {
+  background: rgba(14, 20, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(232, 238, 245, 0.88);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.hud-btn:hover {
+  background: rgba(34, 48, 68, 0.85);
+  border-color: rgba(56, 232, 255, 0.6);
+  color: #fff;
+}
+.hud-btn.active {
+  border-color: rgba(56, 232, 255, 0.75);
+  color: #66f0ff;
+}
+
+.sun-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: rgba(220, 230, 242, 0.82);
+  padding: 4px 10px;
+  background: rgba(14, 20, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+}
+.sun-control input[type="range"] {
+  width: 72px;
+  accent-color: #f6b94c;
+  cursor: pointer;
+}
+
+/* Center Airborne Telemetry & Jump Touchdown Banner */
+.hud-center {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.air-live {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  background: rgba(6, 14, 24, 0.68);
+  border: 1px solid rgba(56, 232, 255, 0.55);
+  border-radius: 4px;
+  padding: 6px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.air-live.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.air-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #38e8ff;
+}
+.air-metric {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.jump-banner {
+  opacity: 0;
+  transform: scale(0.95);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  text-align: center;
+  background: rgba(8, 14, 22, 0.78);
+  border: 1px solid rgba(246, 185, 76, 0.65);
+  box-shadow: 0 0 28px rgba(246, 185, 76, 0.2);
+  border-radius: 6px;
+  padding: 10px 22px;
+}
+.jump-banner.visible {
+  opacity: 1;
+  transform: scale(1);
+}
+.jump-grade {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 2.8px;
+  color: #f9c861;
+  margin-bottom: 4px;
+}
+.jump-stats {
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  color: rgba(235, 242, 250, 0.9);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Bottom Telemetry Row */
+.hud-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.controls-help {
+  font-size: 11px;
+  line-height: 1.65;
+  color: rgba(215, 225, 238, 0.78);
+}
+.controls-help kbd {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 3px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  color: #fff;
+  margin-right: 3px;
+}
+
+.telemetry-cluster {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/* Speed & Overdrive Panel */
+.speed-panel {
+  min-width: 195px;
+}
+.speed-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.speed-big {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -1px;
+  color: #fff;
+}
+.speed-unit {
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: rgba(200, 214, 230, 0.7);
+}
+.speed-sub {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  color: rgba(200, 218, 238, 0.8);
+}
+.boost-wrap {
+  margin-top: 8px;
+}
+.boost-label {
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  color: rgba(200, 214, 230, 0.65);
+  margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+}
+.boost-track {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.boost-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #38e8ff, #72ffbc);
+  transition: background 0.15s;
+}
+.boost-fill.boosting {
+  background: linear-gradient(90deg, #ff9924, #ffe156);
+  box-shadow: 0 0 10px #ffaa2b;
+}
+
+/* Artificial Horizon & 4-Wheel Suspension Monitor */
+.attitude-panel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.horizon-box {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: radial-gradient(circle, rgba(24, 34, 48, 0.7), rgba(6, 10, 16, 0.9));
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.horizon-line {
+  width: 140%;
+  height: 1px;
+  background: #38e8ff;
+  box-shadow: 0 0 6px #38e8ff;
+}
+.horizon-center {
+  position: absolute;
+  width: 14px;
+  height: 2px;
+  background: #f9c861;
+}
+
+.att-readout {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  color: rgba(215, 226, 240, 0.85);
+}
+.att-readout span {
+  color: #fff;
+  font-weight: 600;
+}
+
+.wheel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 16px);
+  gap: 6px 14px;
+  padding: 2px 4px;
+}
+.wheel-ind {
+  width: 16px;
+  height: 24px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.05);
+  position: relative;
+  overflow: hidden;
+}
+.wheel-ind::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--load, 0%);
+  background: #38e8ff;
+  transition: height 0.06s linear;
+}
+.wheel-ind:not(.grounded) {
+  border-color: rgba(249, 200, 97, 0.45);
+}
+
+.meta-panel {
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1.65;
+  color: rgba(200, 214, 232, 0.75);
+  text-align: right;
+}
+.meta-panel strong {
+  color: #fff;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .controls-help {
+    display: none;
+  }
+}

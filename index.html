@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SELENE-IV — Photorealistic Lunar Rover Simulator</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="glCanvas"></canvas>
+
+  <div id="hud">
+    <!-- Top Row -->
+    <div class="hud-top">
+      <div class="panel mission-badge">
+        <div class="mission-title">
+          <span class="mission-dot"></span>
+          SELENE-IV LUNAR ROVER SIMULATOR
+        </div>
+        <div class="mission-sub">
+          MARE IMBRIUM SECTOR &bull; g = 1.625 m/s&sup2; &bull; VACUUM BALLISTIC DUST
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <div class="sun-control" title="Adjust Lunar Sun Elevation ([ / ])">
+          <span>SUN</span>
+          <input id="sunSlider" type="range" min="5" max="60" step="0.5" value="16.5">
+          <span id="sunVal">17°</span>
+        </div>
+        <button id="btnCam" class="hud-btn" title="Switch Camera (C)">CAM: <span id="camMode">CHASE</span></button>
+        <button id="btnLights" class="hud-btn active" title="Toggle LED Headlights (L)">LIGHTS</button>
+        <button id="btnAudio" class="hud-btn active" title="Toggle Audio (M)">AUDIO ON</button>
+        <button id="btnReset" class="hud-btn" title="Respawn at Lander (T)">RESPAWN</button>
+      </div>
+    </div>
+
+    <!-- Center Airborne & Jump Telemetry -->
+    <div class="hud-center">
+      <div id="airLive" class="air-live">
+        <span class="air-tag">AIRBORNE &bull; RCS ACTIVE</span>
+        <span id="airTimeLive" class="air-metric">0.00s</span>
+        <span id="airAltLive" class="air-metric">0.0m</span>
+      </div>
+      <div id="jumpBanner" class="jump-banner">
+        <div id="jumpGrade" class="jump-grade">PERFECT TOUCHDOWN</div>
+        <div id="jumpStats" class="jump-stats">0.0 m DISTANCE &bull; 0.00 s AIRTIME</div>
+      </div>
+    </div>
+
+    <!-- Bottom Row -->
+    <div class="hud-bottom">
+      <div class="panel controls-help">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows: Drive &amp; Mid-Air RCS</div>
+        <div><kbd>SHIFT</kbd> Overdrive Boost &nbsp;&bull;&nbsp; <kbd>SPACE</kbd> Drift Brake</div>
+        <div><kbd>C</kbd> Camera &nbsp;&bull;&nbsp; <kbd>L</kbd> Lights &nbsp;&bull;&nbsp; <kbd>R</kbd> Upright &nbsp;&bull;&nbsp; <kbd>H</kbd> HUD &nbsp;&bull;&nbsp; Drag: Orbit</div>
+      </div>
+
+      <div class="telemetry-cluster">
+        <div class="panel attitude-panel">
+          <div class="horizon-box" title="Pitch &amp; Roll Artificial Horizon">
+            <div id="horizonBar" class="horizon-line"></div>
+            <div class="horizon-center"></div>
+          </div>
+          <div class="att-readout">
+            <div>PITCH <span id="pitchVal">+0°</span></div>
+            <div>ROLL&nbsp; <span id="rollVal">+0°</span></div>
+            <div>ALT&nbsp;&nbsp; <span id="altVal">0.0 m</span></div>
+          </div>
+          <div class="wheel-grid" title="4-Wheel Suspension Contact &amp; Load">
+            <div id="wFL" class="wheel-ind"></div>
+            <div id="wFR" class="wheel-ind"></div>
+            <div id="wRL" class="wheel-ind"></div>
+            <div id="wRR" class="wheel-ind"></div>
+          </div>
+        </div>
+
+        <div class="panel speed-panel">
+          <div class="speed-row">
+            <span id="speedKmh" class="speed-big">000</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+          <div class="speed-sub">
+            <span id="speedMs">0.0 m/s</span>
+            <span>4WD HUB DRIVE</span>
+          </div>
+          <div class="boost-wrap">
+            <div class="boost-label">
+              <span>OVERDRIVE CAPACITOR</span>
+              <span>SHIFT</span>
+            </div>
+            <div class="boost-track">
+              <div id="boostBar" class="boost-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel meta-panel">
+          <div>BEST JUMP: <strong id="bestJump">—</strong></div>
+          <div>DUST PARTICLES: <strong id="dustCount">0</strong></div>
+          <div>PERF: <strong id="fpsVal">60 FPS</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Zero-dependency modular pure WebGL2 engine (works via both file:// and http://) -->
+  <script defer src="js/math.js"></script>
+  <script defer src="js/textures.js"></script>
+  <script defer src="js/gl.js"></script>
+  <script defer src="js/terrain.js"></script>
+  <script defer src="js/shaders.js"></script>
+  <script defer src="js/models.js"></script>
+  <script defer src="js/dust.js"></script>
+  <script defer src="js/physics.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>

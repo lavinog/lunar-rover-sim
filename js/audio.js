@@ -1,4 +1,4 @@
-// Procedural Web Audio Synthesizer (Chassis-Conducted Rover & Suit Soundscape)
+// Procedural Web Audio Synthesizer — Authentic EV Inverter/PMSM Electric Whine & Lunar Chassis Audio
 window.LunarSim = window.LunarSim || {};
 
 (function (NS) {
@@ -28,7 +28,7 @@ window.LunarSim = window.LunarSim || {};
         this.ctx = ctx;
 
         this.masterGain = ctx.createGain();
-        this.masterGain.gain.value = this.muted ? 0 : 0.42;
+        this.masterGain.gain.value = this.muted ? 0 : 0.44;
         this.masterGain.connect(ctx.destination);
 
         // Shared 2-second white noise buffer
@@ -38,37 +38,79 @@ window.LunarSim = window.LunarSim || {};
         for (let i = 0; i < noiseLen; i++) ch[i] = Math.random() * 2 - 1;
         this.noiseBuf = noiseBuf;
 
-        // 1. Electric Hub-Motor Harmonic Whine (chassis-conducted through rover frame)
-        this.motorOsc1 = ctx.createOscillator();
-        this.motorOsc2 = ctx.createOscillator();
-        this.motorOsc1.type = 'triangle';
-        this.motorOsc2.type = 'sine';
-        this.motorOsc1.frequency.value = 95;
-        this.motorOsc2.frequency.value = 190;
+        // ============================================================
+        // 1. Authentic High-Voltage Electric Powertrain Synthesizer
+        //    Layer A: PMSM Stator Fundamental + 2nd Harmonic (clean electric hum)
+        //    Layer B: High-Frequency Gear Reduction & Inverter PWM Whine (Formula E / Tesla Plaid!)
+        //    Layer C: Subtle Regenerative Braking / Boost Harmonic Ring
+        // ============================================================
+        this.statorOsc = ctx.createOscillator();
+        this.statorOsc.type = 'sine';
+        this.statorOsc.frequency.value = 180;
 
-        this.motorFilter = ctx.createBiquadFilter();
-        this.motorFilter.type = 'lowpass';
-        this.motorFilter.frequency.value = 600;
+        this.harmonicOsc = ctx.createOscillator();
+        this.harmonicOsc.type = 'triangle';
+        this.harmonicOsc.frequency.value = 540;
 
-        this.motorGain = ctx.createGain();
-        this.motorGain.gain.value = 0.0;
+        this.inverterOsc = ctx.createOscillator();
+        this.inverterOsc.type = 'sine';
+        this.inverterOsc.frequency.value = 1120;
 
-        this.motorOsc1.connect(this.motorFilter);
-        this.motorOsc2.connect(this.motorFilter);
-        this.motorFilter.connect(this.motorGain);
-        this.motorGain.connect(this.masterGain);
-        this.motorOsc1.start();
-        this.motorOsc2.start();
+        this.pwmSubOsc = ctx.createOscillator();
+        this.pwmSubOsc.type = 'sine';
+        this.pwmSubOsc.frequency.value = 1680;
 
-        // 2. Regolith Tire Crunch & Chassis Rumble
+        // Clean resonant bandpass/lowpass shaping for futuristic EV tone
+        this.statorGain = ctx.createGain();
+        this.statorGain.gain.value = 0.0;
+
+        this.inverterFilter = ctx.createBiquadFilter();
+        this.inverterFilter.type = 'bandpass';
+        this.inverterFilter.frequency.value = 1400;
+        this.inverterFilter.Q.value = 2.6;
+
+        this.inverterGain = ctx.createGain();
+        this.inverterGain.gain.value = 0.0;
+
+        this.pwmGain = ctx.createGain();
+        this.pwmGain.gain.value = 0.0;
+
+        // Subtle high-voltage idle hum
+        this.idleOsc = ctx.createOscillator();
+        this.idleOsc.type = 'sine';
+        this.idleOsc.frequency.value = 120;
+        this.idleGain = ctx.createGain();
+        this.idleGain.gain.value = 0.012;
+
+        this.statorOsc.connect(this.statorGain);
+        this.statorGain.connect(this.masterGain);
+
+        this.harmonicOsc.connect(this.inverterFilter);
+        this.inverterOsc.connect(this.inverterFilter);
+        this.inverterFilter.connect(this.inverterGain);
+        this.inverterGain.connect(this.masterGain);
+
+        this.pwmSubOsc.connect(this.pwmGain);
+        this.pwmGain.connect(this.masterGain);
+
+        this.idleOsc.connect(this.idleGain);
+        this.idleGain.connect(this.masterGain);
+
+        this.statorOsc.start();
+        this.harmonicOsc.start();
+        this.inverterOsc.start();
+        this.pwmSubOsc.start();
+        this.idleOsc.start();
+
+        // 2. Chassis-Conducted Regolith Tire Crunch & Rumble
         this.gravelSrc = ctx.createBufferSource();
         this.gravelSrc.buffer = noiseBuf;
         this.gravelSrc.loop = true;
 
         this.gravelFilter = ctx.createBiquadFilter();
         this.gravelFilter.type = 'bandpass';
-        this.gravelFilter.frequency.value = 180;
-        this.gravelFilter.Q.value = 1.4;
+        this.gravelFilter.frequency.value = 160;
+        this.gravelFilter.Q.value = 1.6;
 
         this.gravelGain = ctx.createGain();
         this.gravelGain.gain.value = 0.0;
@@ -78,14 +120,14 @@ window.LunarSim = window.LunarSim || {};
         this.gravelGain.connect(this.masterGain);
         this.gravelSrc.start();
 
-        // 3. Cold-Gas RCS Thruster Hiss
+        // 3. Cold-Gas RCS Attitude / SpaceX Thruster Hiss
         this.rcsSrc = ctx.createBufferSource();
         this.rcsSrc.buffer = noiseBuf;
         this.rcsSrc.loop = true;
 
         this.rcsFilter = ctx.createBiquadFilter();
         this.rcsFilter.type = 'highpass';
-        this.rcsFilter.frequency.value = 1800;
+        this.rcsFilter.frequency.value = 2100;
 
         this.rcsGain = ctx.createGain();
         this.rcsGain.gain.value = 0.0;
@@ -97,14 +139,14 @@ window.LunarSim = window.LunarSim || {};
 
         this.ready = true;
       } catch (e) {
-        // Silently ignore if audio cannot start
+        // Ignore if audio unavailable
       }
     }
 
     toggleMute() {
       this.muted = !this.muted;
       if (this.masterGain && this.ctx) {
-        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.04);
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.44, this.ctx.currentTime, 0.04);
       }
       return this.muted;
     }
@@ -118,10 +160,10 @@ window.LunarSim = window.LunarSim || {};
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(95 + intensity * 40, now);
-      osc.frequency.exponentialRampToValueAtTime(28, now + 0.22);
+      osc.frequency.setValueAtTime(92 + intensity * 38, now);
+      osc.frequency.exponentialRampToValueAtTime(26, now + 0.22);
 
-      const vol = clamp(intensity * 0.55, 0.08, 0.55);
+      const vol = clamp(intensity * 0.52, 0.08, 0.52);
       gain.gain.setValueAtTime(vol, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
 
@@ -134,7 +176,6 @@ window.LunarSim = window.LunarSim || {};
     playJumpChime() {
       if (!this.ready || this.muted) return;
       const now = this.ctx.currentTime;
-      // Subtle Apollo Quindar-style two-tone telemetry confirmation beep
       const freqs = [880, 1320];
       freqs.forEach((f, idx) => {
         const osc = this.ctx.createOscillator();
@@ -155,41 +196,59 @@ window.LunarSim = window.LunarSim || {};
     update(rover) {
       if (!this.ready || !this.ctx || this.ctx.state !== 'running') return;
       const now = this.ctx.currentTime;
+      const nW = rover.wheels.length || 4;
+      const pitchScale = (rover.spec && rover.spec.motorPitchScale) || 1.0;
 
-      // Average wheel RPM
       let avgSpin = 0;
       let avgSlip = 0;
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < nW; i++) {
         avgSpin += Math.abs(rover.wheels[i].spinVel);
         avgSlip += rover.wheels[i].slipSpeed;
       }
-      avgSpin *= 0.25;
-      avgSlip *= 0.25;
+      avgSpin /= nW;
+      avgSlip /= nW;
 
-      // Electric motor pitch & gain
-      const baseFreq = 68 + avgSpin * 4.8 + (rover.isBoosting ? 55 : 0);
-      this.motorOsc1.frequency.setTargetAtTime(baseFreq, now, 0.05);
-      this.motorOsc2.frequency.setTargetAtTime(baseFreq * 2.01, now, 0.05);
-      this.motorFilter.frequency.setTargetAtTime(320 + avgSpin * 28 + (rover.isBoosting ? 700 : 0), now, 0.06);
-      const motorVol = clamp(Math.abs(rover.throttleState) * 0.075 + avgSpin * 0.0012 + (rover.isBoosting ? 0.05 : 0), 0, 0.16);
-      this.motorGain.gain.setTargetAtTime(motorVol, now, 0.06);
+      const load = Math.abs(rover.throttleState);
+      const boost = rover.isBoosting ? 1.0 : 0.0;
+      const regen = rover.regenLevel || 0.0;
 
-      // Grounded regolith rolling rumble
-      const groundedRatio = rover.groundedCount / 4.0;
-      const gravelVol = groundedRatio * clamp(rover.speed / 24.0 * 0.14 + avgSlip * 0.015, 0, 0.22);
+      // Smooth high-tech EV frequency sweep proportional to motor RPM
+      const statorFreq = (135 + avgSpin * 11.5 + boost * 95) * pitchScale;
+      const gearWhineFreq = statorFreq * 2.98;   // Crisp electric reduction-gear whine
+      const inverterFreq = statorFreq * 4.52 + (boost * 320) - (regen * 160); // Classic EV inverter whistle!
+      const pwmCarrier = 1850 * pitchScale + avgSpin * 26.0 + boost * 620;    // High-voltage PWM shimmer
+
+      this.statorOsc.frequency.setTargetAtTime(clamp(statorFreq, 80, 1800), now, 0.035);
+      this.harmonicOsc.frequency.setTargetAtTime(clamp(gearWhineFreq, 240, 4200), now, 0.035);
+      this.inverterOsc.frequency.setTargetAtTime(clamp(inverterFreq, 360, 5600), now, 0.035);
+      this.pwmSubOsc.frequency.setTargetAtTime(clamp(pwmCarrier, 900, 7200), now, 0.04);
+
+      this.inverterFilter.frequency.setTargetAtTime(clamp(inverterFreq * 0.92, 400, 5800), now, 0.04);
+
+      // Gain envelope: clean silent stop -> silky rising electric torque whine under throttle/regen/boost!
+      const motionNorm = clamp(avgSpin / 38.0, 0, 1);
+      const statorVol = clamp((load * 0.048 + motionNorm * 0.042 + boost * 0.035 + regen * 0.035), 0, 0.13);
+      const invVol = clamp((load * 0.042 + motionNorm * 0.036 + boost * 0.055 + regen * 0.048) * (0.25 + motionNorm * 0.75 + load * 0.5), 0, 0.14);
+      const pwmVol = clamp((load * 0.016 + boost * 0.028 + regen * 0.018) * (0.3 + motionNorm * 0.7), 0, 0.055);
+
+      this.statorGain.gain.setTargetAtTime(statorVol, now, 0.045);
+      this.inverterGain.gain.setTargetAtTime(invVol, now, 0.045);
+      this.pwmGain.gain.setTargetAtTime(pwmVol, now, 0.045);
+
+      // Grounded regolith rolling crunch
+      const groundedRatio = rover.groundedCount / nW;
+      const gravelVol = groundedRatio * clamp(rover.speed / 26.0 * 0.11 + avgSlip * 0.012, 0, 0.18);
       this.gravelGain.gain.setTargetAtTime(gravelVol, now, 0.05);
-      this.gravelFilter.frequency.setTargetAtTime(110 + rover.speed * 14 + avgSlip * 25, now, 0.05);
+      this.gravelFilter.frequency.setTargetAtTime(110 + rover.speed * 13 + avgSlip * 24, now, 0.05);
 
-      // Cold-gas RCS puff hiss
-      const rcsVol = rover.rcsActive.length > 0 ? 0.09 : 0.0;
+      // Cold-gas RCS / SpaceX booster hiss
+      const rcsVol = rover.rcsActive.length > 0 ? (boost > 0.5 ? 0.14 : 0.085) : 0.0;
       this.rcsGain.gain.setTargetAtTime(rcsVol, now, 0.03);
 
-      // Touchdown chassis impact thump
       if (rover.impactIntensity > 0.22) {
         this.playThump(rover.impactIntensity);
       }
 
-      // Chime on new jump telemetry banner
       if (rover.jump.bannerTimer > 4.05 && this.lastJumpBanner <= 4.05) {
         this.playJumpChime();
       }

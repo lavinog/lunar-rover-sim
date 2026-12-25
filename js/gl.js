@@ -371,6 +371,86 @@ window.LunarSim = window.LunarSim || {};
     };
   }
 
+  // Sculpted lofted body from ordered Z cross-sections: [{ z, pts: [[x,y], ...] }]
+  // Generates crisp watertight faceted/smooth vehicle hulls (great for Roadster & Hab Rover!)
+  function makeLoftedBody(sections, smoothNormals = true) {
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+    const nSec = sections.length;
+    const nRing = sections[0].pts.length;
+
+    // Emit side rings
+    for (let s = 0; s < nSec; s++) {
+      const sec = sections[s];
+      const vCoord = s / (nSec - 1);
+      for (let i = 0; i <= nRing; i++) {
+        const pt = sec.pts[i % nRing];
+        positions.push(pt[0], pt[1], sec.z);
+        normals.push(0, 1, 0);
+        uvs.push(i / nRing, vCoord);
+      }
+    }
+    const stride = nRing + 1;
+    for (let s = 0; s < nSec - 1; s++) {
+      for (let i = 0; i < nRing; i++) {
+        const a = s * stride + i;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+
+    // Compute smooth side normals from adjacent triangles
+    const e1 = Vec3.create(), e2 = Vec3.create(), fn = Vec3.create();
+    const accN = new Float32Array(positions.length);
+    for (let i = 0; i < indices.length; i += 3) {
+      const i0 = indices[i] * 3, i1 = indices[i + 1] * 3, i2 = indices[i + 2] * 3;
+      Vec3.set(e1, positions[i1] - positions[i0], positions[i1 + 1] - positions[i0 + 1], positions[i1 + 2] - positions[i0 + 2]);
+      Vec3.set(e2, positions[i2] - positions[i0], positions[i2 + 1] - positions[i0 + 1], positions[i2 + 2] - positions[i0 + 2]);
+      Vec3.cross(fn, e1, e2);
+      for (const k of [i0, i1, i2]) {
+        accN[k] += fn[0]; accN[k + 1] += fn[1]; accN[k + 2] += fn[2];
+      }
+    }
+    for (let i = 0; i < accN.length; i += 3) {
+      const l = Math.hypot(accN[i], accN[i + 1], accN[i + 2]) || 1;
+      normals[i] = accN[i] / l;
+      normals[i + 1] = accN[i + 1] / l;
+      normals[i + 2] = accN[i + 2] / l;
+    }
+
+    // Cap front (section 0) & back (section nSec-1)
+    const addCap = (sec, flip) => {
+      let cx = 0, cy = 0;
+      for (const pt of sec.pts) { cx += pt[0]; cy += pt[1]; }
+      cx /= nRing; cy /= nRing;
+      const centerIdx = positions.length / 3;
+      const nz = flip ? 1 : -1;
+      positions.push(cx, cy, sec.z);
+      normals.push(0, 0, nz);
+      uvs.push(0.5, 0.5);
+      for (let i = 0; i < nRing; i++) {
+        const pt = sec.pts[i];
+        positions.push(pt[0], pt[1], sec.z);
+        normals.push(0, 0, nz);
+        uvs.push(0.5 + pt[0] * 0.25, 0.5 + pt[1] * 0.25);
+      }
+      for (let i = 0; i < nRing; i++) {
+        const a = centerIdx + 1 + i;
+        const b = centerIdx + 1 + ((i + 1) % nRing);
+        if (flip) indices.push(centerIdx, a, b);
+        else indices.push(centerIdx, b, a);
+      }
+    };
+    addCap(sections[0], false);
+    addCap(sections[nSec - 1], true);
+
+    return { positions, normals, uvs, indices };
+  }
+
   // ---- Framebuffer Helpers ----
   function createShadowFBO(gl, size = 2048) {
     const fbo = gl.createFramebuffer();
@@ -443,6 +523,7 @@ window.LunarSim = window.LunarSim || {};
     makeSphere,
     makeDish,
     makeRock,
+    makeLoftedBody,
     createShadowFBO,
     createColorFBO,
   };

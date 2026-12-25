@@ -12,22 +12,36 @@
   <div id="hud">
     <!-- Top Row -->
     <div class="hud-top">
-      <div class="panel mission-badge">
-        <div class="mission-title">
-          <span class="mission-dot"></span>
-          SELENE-IV LUNAR ROVER SIMULATOR
+      <div class="left-stack">
+        <div class="panel mission-badge">
+          <div class="mission-title">
+            <span class="mission-dot"></span>
+            <span id="vehicleTitle">SELENE-IV LTV (4×4)</span>
+          </div>
+          <div class="mission-sub">
+            MARE IMBRIUM SECTOR &bull; g = 1.625 m/s&sup2; &bull; VACUUM BALLISTIC DUST
+          </div>
         </div>
-        <div class="mission-sub">
-          MARE IMBRIUM SECTOR &bull; g = 1.625 m/s&sup2; &bull; VACUUM BALLISTIC DUST
+
+        <div class="vehicle-bar" title="Switch Vehicle (1 / 2 / 3 or V)">
+          <button id="vehBtn0" class="veh-btn active">[1] SELENE-IV 4×4</button>
+          <button id="vehBtn1" class="veh-btn">[2] TITAN-6 6×6</button>
+          <button id="vehBtn2" class="veh-btn">[3] TESLA ROADSTER</button>
         </div>
       </div>
 
       <div class="top-controls">
-        <div class="sun-control" title="Adjust Lunar Sun Elevation ([ / ])">
-          <span>SUN</span>
-          <input id="sunSlider" type="range" min="5" max="60" step="0.5" value="16.5">
+        <div class="sun-control" title="Sun Elevation 1°–89° ([ / ])">
+          <span>SUN EL</span>
+          <input id="sunSlider" type="range" min="1" max="89" step="0.5" value="16.5">
           <span id="sunVal">17°</span>
         </div>
+        <div class="sun-control" title="Sun Azimuth -180°–+180° (; / ')">
+          <span>AZIMUTH</span>
+          <input id="sunAzSlider" type="range" min="-180" max="180" step="1" value="-38">
+          <span id="sunAzVal">-38°</span>
+        </div>
+        <button id="btnMap" class="hud-btn" title="Orbital Satellite Map (Tab / N)">SAT MAP</button>
         <button id="btnCam" class="hud-btn" title="Switch Camera (C)">CAM: <span id="camMode">CHASE</span></button>
         <button id="btnLights" class="hud-btn active" title="Toggle LED Headlights (L)">LIGHTS</button>
         <button id="btnAudio" class="hud-btn active" title="Toggle Audio (M)">AUDIO ON</button>
@@ -51,8 +65,8 @@
     <!-- Bottom Row -->
     <div class="hud-bottom">
       <div class="panel controls-help">
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows: Drive &amp; Mid-Air RCS</div>
-        <div><kbd>SHIFT</kbd> Overdrive Boost &nbsp;&bull;&nbsp; <kbd>SPACE</kbd> Drift Brake</div>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive &amp; Mid-Air RCS &nbsp;&bull;&nbsp; <kbd>SHIFT</kbd> Boost &nbsp;&bull;&nbsp; <kbd>SPACE</kbd> Drift</div>
+        <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Vehicles &nbsp;&bull;&nbsp; <kbd>TAB</kbd> Satellite Map &nbsp;&bull;&nbsp; <kbd>[</kbd><kbd>]</kbd> / <kbd>;</kbd><kbd>'</kbd> Sun Angle</div>
         <div><kbd>C</kbd> Camera &nbsp;&bull;&nbsp; <kbd>L</kbd> Lights &nbsp;&bull;&nbsp; <kbd>R</kbd> Upright &nbsp;&bull;&nbsp; <kbd>H</kbd> HUD &nbsp;&bull;&nbsp; Drag: Orbit</div>
       </div>
 
@@ -67,12 +81,7 @@
             <div>ROLL&nbsp; <span id="rollVal">+0°</span></div>
             <div>ALT&nbsp;&nbsp; <span id="altVal">0.0 m</span></div>
           </div>
-          <div class="wheel-grid" title="4-Wheel Suspension Contact &amp; Load">
-            <div id="wFL" class="wheel-ind"></div>
-            <div id="wFR" class="wheel-ind"></div>
-            <div id="wRL" class="wheel-ind"></div>
-            <div id="wRR" class="wheel-ind"></div>
-          </div>
+          <div id="wheelGrid" class="wheel-grid" title="Independent Wheel Suspension Contact &amp; Load"></div>
         </div>
 
         <div class="panel speed-panel">
@@ -82,7 +91,7 @@
           </div>
           <div class="speed-sub">
             <span id="speedMs">0.0 m/s</span>
-            <span>4WD HUB DRIVE</span>
+            <span id="driveLabel">4WD HUB DRIVE</span>
           </div>
           <div class="boost-wrap">
             <div class="boost-label">
@@ -104,6 +113,35 @@
     </div>
   </div>
 
+  <!-- Interactive Orbital Reconnaissance Satellite Map Overlay -->
+  <div id="mapOverlay">
+    <div class="map-modal">
+      <div class="map-header">
+        <div>
+          <div class="map-title">LRO ORBITAL SATELLITE RECONNAISSANCE MAP</div>
+          <div class="map-sub">DRAG TO PAN &bull; SCROLL TO ZOOM &bull; DOUBLE-CLICK TERRAIN TO DEPLOY VEHICLE</div>
+        </div>
+        <div class="map-actions">
+          <button id="btnMapZoomIn" class="hud-btn">ZOOM +</button>
+          <button id="btnMapZoomOut" class="hud-btn">ZOOM &minus;</button>
+          <button id="btnMapCenter" class="hud-btn">CENTER ROVER</button>
+          <button id="btnMapClose" class="hud-btn active">CLOSE [TAB]</button>
+        </div>
+      </div>
+      <div class="map-body">
+        <canvas id="mapCanvas"></canvas>
+      </div>
+      <div class="map-footer">
+        <div id="mapCoords">X 0m &bull; Z 0m &bull; ELEV +0.0m</div>
+        <div class="map-scale">
+          <div class="map-scale-bar"></div>
+          <span id="mapScaleText">135 m</span>
+          <span>&bull; RES <strong id="mapZoomLabel">1.50 m/px</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Zero-dependency modular pure WebGL2 engine (works via both file:// and http://) -->
   <script defer src="js/math.js"></script>
   <script defer src="js/textures.js"></script>
@@ -114,6 +152,7 @@
   <script defer src="js/dust.js"></script>
   <script defer src="js/physics.js"></script>
   <script defer src="js/audio.js"></script>
+  <script defer src="js/map.js"></script>
   <script defer src="js/main.js"></script>
 </body>
 </html>

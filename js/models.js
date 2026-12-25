@@ -1,13 +1,12 @@
-// Detailed 3D Aerospace Models: Articulated SELENE-IV Lunar Rover & Descent Lander Base
+// Detailed Sculpted 3D Aerospace & Supercar Vehicle Models + Lunar Lander & Landmarks
 window.LunarSim = window.LunarSim || {};
 
 (function (NS) {
   'use strict';
 
   const { Mat4 } = NS.Math;
-  const { GeometryBuilder, makeBox, makeCylinder, makeSphere, makeDish, createMesh } = NS.GL;
+  const { GeometryBuilder, makeBox, makeCylinder, makeSphere, makeDish, makeLoftedBody, createMesh } = NS.GL;
 
-  // Helper to build a local transform matrix cleanly
   function xform(tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
     const m = Mat4.create();
     Mat4.fromTranslation(m, tx, ty, tz);
@@ -19,203 +18,517 @@ window.LunarSim = window.LunarSim || {};
   }
 
   // Material alpha codes matching PBR_FS:
-  // 0.0 = White ceramic/thermal paint
-  // 0.2 = Brushed titanium/aluminum
-  // 0.4 = Crinkled Gold Kapton MLI foil
-  // 0.6 = Dark carbon composite / solar
-  // 0.8 = Woven titanium lunar tire
-  // 1.0 = Emissive LED / beacon
-  const MAT_WHITE = [0.92, 0.92, 0.90, 0.0];
-  const MAT_TITAN = [0.76, 0.78, 0.80, 0.2];
-  const MAT_DARK_MET = [0.35, 0.37, 0.40, 0.2];
-  const MAT_GOLD = [1.0, 0.88, 0.55, 0.4];
-  const MAT_CARBON = [0.14, 0.15, 0.17, 0.6];
-  const MAT_SOLAR = [0.06, 0.10, 0.22, 0.6];
-  const MAT_TIRE = [0.88, 0.86, 0.82, 0.8];
-  const MAT_HEADLIGHT = [1.0, 0.96, 0.88, 1.0];
-  const MAT_TAILLIGHT = [1.0, 0.14, 0.08, 1.0];
-  const MAT_AMBER = [1.0, 0.62, 0.08, 1.0];
-  const MAT_CYAN = [0.18, 0.86, 1.0, 1.0];
-  const MAT_ORANGE = [0.88, 0.34, 0.10, 0.0];
+  // 0.00 = White ceramic / matte aerospace shell
+  // 0.10 = Glossy Metallic Clearcoat Car Paint (Tesla Roadster!)
+  // 0.22 = Brushed titanium / chrome alloy
+  // 0.40 = Crinkled Gold Kapton MLI thermal foil (object-space locked!)
+  // 0.56 = Dark carbon composite / solar panel
+  // 0.68 = Glossy tinted reflective glass canopy
+  // 0.82 = Woven titanium lunar chevron tire
+  // 1.00 = Emissive LED / beacon
+  const MAT_WHITE      = [0.92, 0.92, 0.90, 0.00];
+  const MAT_ORANGE     = [0.90, 0.34, 0.10, 0.00];
+  const MAT_ROADSTER   = [0.68, 0.04, 0.06, 0.10]; // Deep Midnight Cherry Metallic Clearcoat!
+  const MAT_CALIPER    = [0.92, 0.10, 0.08, 0.10];
+  const MAT_TITAN      = [0.78, 0.80, 0.83, 0.22];
+  const MAT_CHROME     = [0.92, 0.93, 0.96, 0.22];
+  const MAT_DARK_MET   = [0.30, 0.32, 0.36, 0.22];
+  const MAT_GOLD       = [1.00, 0.88, 0.54, 0.40];
+  const MAT_CARBON     = [0.11, 0.12, 0.14, 0.56];
+  const MAT_SOLAR      = [0.05, 0.09, 0.22, 0.56];
+  const MAT_GLASS      = [0.08, 0.12, 0.18, 0.68];
+  const MAT_TIRE       = [0.86, 0.84, 0.80, 0.82];
+  const MAT_DARK_TIRE  = [0.22, 0.22, 0.24, 0.82];
+  const MAT_HEADLIGHT  = [1.00, 0.96, 0.88, 1.00];
+  const MAT_TAILLIGHT  = [1.00, 0.10, 0.06, 1.00];
+  const MAT_AMBER      = [1.00, 0.62, 0.08, 1.00];
+  const MAT_CYAN       = [0.18, 0.86, 1.00, 1.00];
 
-  // ---- 1. Articulated SELENE-IV Lunar Rover Mesh Set ----
-  // Local coordinate system: +X right, +Y up, -Z forward (standard OpenGL right-handed)
-  function createRoverModels(gl) {
-    // --- A. Main Chassis Body ---
+  // Helper: symmetric 12-point cross-section ring around X=0 for lofted vehicle hulls
+  function symRing(ptsRight) {
+    // ptsRight: from bottom-center [0, yBot] up right side to top-center [0, yTop]
+    // Produces counter-clockwise loop around +Z
+    const ring = [];
+    for (let i = 0; i < ptsRight.length; i++) ring.push([ptsRight[i][0], ptsRight[i][1]]);
+    for (let i = ptsRight.length - 2; i >= 1; i--) ring.push([-ptsRight[i][0], ptsRight[i][1]]);
+    return ring;
+  }
+
+  // Shared detailed lunar mesh wheel generator (customizable radius & width)
+  function buildLunarWheelMesh(gl, radius, width, isSportAlloy = false) {
+    const wB = new GeometryBuilder();
+    const hw = width * 0.5;
+    if (isSportAlloy) {
+      // Low-profile wide supercar lunar-grip tire + 10-spoke turbine alloy rim + red brake rotor/caliper
+      wB.addGeom(makeCylinder(radius, radius, width, 32, false), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_TIRE);
+      // Chamfered tire sidewalls
+      wB.addGeom(makeCylinder(radius * 0.72, radius, 0.04, 28, true), xform(hw - 0.01, 0, 0, 0, 0, Math.PI * 0.5), MAT_CARBON);
+      wB.addGeom(makeCylinder(radius, radius * 0.72, 0.04, 28, true), xform(-hw + 0.01, 0, 0, 0, 0, Math.PI * 0.5), MAT_CARBON);
+      // Inner brake disc & dark alloy barrel
+      wB.addGeom(makeCylinder(radius * 0.68, radius * 0.68, width * 0.78, 24, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      // Bright silver aerodynamic center hub + brake caliper accent
+      wB.addGeom(makeCylinder(radius * 0.22, radius * 0.22, width * 0.94, 16, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_CHROME);
+      wB.addGeom(makeBox(0.09, radius * 0.34, radius * 0.24), xform(0, radius * 0.34, 0.06), MAT_CALIPER);
+      // 10 directional turbine alloy spokes on both faces
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        wB.addGeom(makeBox(0.035, radius * 1.32, 0.045), xform(hw - 0.025, 0, 0, a), MAT_CHROME);
+        wB.addGeom(makeBox(0.035, radius * 1.32, 0.045), xform(-hw + 0.025, 0, 0, a), MAT_CHROME);
+      }
+    } else {
+      // Woven titanium chevron lunar tire + gold thermal hub motor + heavy-duty spokes
+      wB.addGeom(makeCylinder(radius, radius, width, 30, false), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_TIRE);
+      wB.addGeom(makeCylinder(radius * 0.74, radius * 0.98, 0.055, 24, true), xform(hw - 0.01, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      wB.addGeom(makeCylinder(radius * 0.98, radius * 0.74, 0.055, 24, true), xform(-hw + 0.01, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      wB.addGeom(makeCylinder(radius * 0.40, radius * 0.40, width * 1.08, 18, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_GOLD);
+      wB.addGeom(makeCylinder(radius * 0.18, radius * 0.18, width * 1.16, 12, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_TITAN);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        wB.addGeom(makeBox(0.055, radius * 1.48, 0.068), xform(hw - 0.03, 0, 0, a), MAT_TITAN);
+        wB.addGeom(makeBox(0.055, radius * 1.48, 0.068), xform(-hw + 0.03, 0, 0, a), MAT_TITAN);
+      }
+    }
+    return createMesh(gl, wB.build());
+  }
+
+  function buildStrutMesh(gl, thickness = 0.032) {
+    const sB = new GeometryBuilder();
+    sB.addGeom(makeCylinder(thickness, thickness, 1.0, 8), xform(0, 0, 0.5, Math.PI * 0.5), MAT_TITAN);
+    sB.addGeom(makeCylinder(thickness * 1.55, thickness * 1.55, 0.42, 8), xform(0, 0, 0.34, Math.PI * 0.5), MAT_GOLD);
+    return createMesh(gl, sB.build());
+  }
+
+  function buildDishMesh(gl, radius = 0.46) {
+    const dB = new GeometryBuilder();
+    dB.addGeom(makeDish(radius, radius * 0.30, 6, 22), xform(0, 0, 0, Math.PI * 0.5), MAT_GOLD);
+    dB.addGeom(makeCylinder(0.016, 0.016, radius * 0.78, 8), xform(0, 0, -radius * 0.39, Math.PI * 0.5), MAT_TITAN);
+    dB.addGeom(makeCylinder(0.045, 0.035, 0.08, 10), xform(0, 0, -radius * 0.78, Math.PI * 0.5), MAT_WHITE);
+    return createMesh(gl, dB.build());
+  }
+
+  // =========================================================================
+  // VEHICLE 1: SELENE-IV LTV (Upgraded Sculpted 4x4 Agile Lunar Rover)
+  // =========================================================================
+  function createSelene4Vehicle(gl) {
     const b = new GeometryBuilder();
 
-    // Central armored structural tub & Kapton-wrapped thermal battery core
-    b.addGeom(makeBox(1.36, 0.32, 2.75), xform(0, 0.08, 0.05), MAT_CARBON);
-    // Detailed aerospace underbelly skid-plate ribs & gold thermal insulation pan (looks awesome during big jumps!)
-    b.addGeom(makeBox(1.06, 0.08, 2.20), xform(0, -0.09, 0.05), MAT_GOLD);
-    for (let z = -0.85; z <= 0.95; z += 0.45) {
-      b.addGeom(makeBox(1.26, 0.05, 0.08), xform(0, -0.11, z), MAT_TITAN);
+    // Sculpted chamfered aerospace lower hull tub (lofted nose-to-tail!)
+    const hullSections = [
+      { z: -1.62, pts: symRing([[0, 0.14], [0.44, 0.16], [0.52, 0.28], [0.42, 0.36], [0, 0.38]]) },
+      { z: -1.15, pts: symRing([[0, 0.02], [0.58, 0.06], [0.68, 0.26], [0.56, 0.46], [0, 0.48]]) },
+      { z: -0.45, pts: symRing([[0, -0.04], [0.64, 0.00], [0.72, 0.28], [0.64, 0.54], [0, 0.56]]) },
+      { z:  0.85, pts: symRing([[0, -0.04], [0.64, 0.00], [0.72, 0.32], [0.64, 0.56], [0, 0.58]]) },
+      { z:  1.52, pts: symRing([[0, 0.08], [0.54, 0.12], [0.62, 0.44], [0.54, 0.64], [0, 0.66]]) },
+    ];
+    b.addGeom(makeLoftedBody(hullSections), null, MAT_WHITE);
+
+    // Crinkled Gold Kapton MLI Thermal Side & Nose Insulation Panels
+    b.addGeom(makeBox(1.28, 0.30, 1.38), xform(0, 0.32, 0.18), MAT_GOLD);
+    b.addGeom(makeBox(1.06, 0.22, 0.58), xform(0, 0.26, -1.24), MAT_GOLD);
+    b.addGeom(makeBox(1.16, 0.44, 0.72), xform(0, 0.48, 1.12), MAT_GOLD);
+    // Artemis orange mission racing stripes on sloped nose
+    b.addGeom(makeBox(0.28, 0.03, 0.68), xform(0, 0.46, -1.05, 0.18), MAT_ORANGE);
+
+    // ---- RICH UNDERBODY MECHANICAL DETAIL (visible during lunar flips & high jumps!) ----
+    // Titanium central ladder spine & armored skid plates
+    b.addGeom(makeBox(0.24, 0.10, 2.72), xform(0, -0.08, 0.0), MAT_TITAN);
+    b.addGeom(makeBox(1.08, 0.08, 1.75), xform(0, -0.07, 0.10), MAT_GOLD); // Gold thermal battery belly vault
+    for (let z = -0.95; z <= 1.05; z += 0.40) {
+      b.addGeom(makeBox(1.26, 0.06, 0.09), xform(0, -0.11, z), MAT_DARK_MET); // Ribbed skid guards
     }
-    b.addGeom(makeBox(0.14, 0.07, 2.55), xform(-0.46, -0.11, 0.05), MAT_DARK_MET);
-    b.addGeom(makeBox(0.14, 0.07, 2.55), xform( 0.46, -0.11, 0.05), MAT_DARK_MET);
-    // Gold Kapton MLI insulated avionics & battery pack belly/sides
-    b.addGeom(makeBox(1.24, 0.38, 1.32), xform(0, 0.34, 0.15), MAT_GOLD);
-    // White thermal-control radiator deck & nose fairing
-    b.addGeom(makeBox(1.28, 0.16, 0.95), xform(0, 0.56, 0.20), MAT_WHITE);
-    // Aerodynamic sloped lunar nose cowling (forward is -Z)
-    b.addGeom(makeBox(1.18, 0.24, 0.78), xform(0, 0.32, -1.06, 0.22), MAT_WHITE);
-    b.addGeom(makeBox(1.04, 0.26, 0.55), xform(0, 0.24, -1.25), MAT_GOLD);
-    // High-visibility Artemis mission stripe on nose
-    b.addGeom(makeBox(0.32, 0.04, 0.66), xform(0, 0.45, -1.04, 0.22), MAT_ORANGE);
+    // Front & rear armored differential/inverter housings & bash plates
+    b.addGeom(makeBox(0.76, 0.16, 0.36), xform(0, -0.04, -1.22), MAT_DARK_MET);
+    b.addGeom(makeBox(0.76, 0.16, 0.36), xform(0, -0.04,  1.24), MAT_DARK_MET);
+    b.addGeom(makeBox(0.92, 0.05, 0.48), xform(0, 0.04, -1.46, -0.35), MAT_TITAN); // Front skid ramp
+    // Underbody coolant conduit pipes
+    b.addGeom(makeCylinder(0.025, 0.025, 2.2, 8), xform(-0.36, -0.10, 0.05, Math.PI * 0.5), MAT_CHROME);
+    b.addGeom(makeCylinder(0.025, 0.025, 2.2, 8), xform( 0.36, -0.10, 0.05, Math.PI * 0.5), MAT_CHROME);
 
-    // Front bumper guard bar (tubular titanium)
-    b.addGeom(makeCylinder(0.032, 0.032, 1.38, 10), xform(0, 0.12, -1.62, 0, 0, Math.PI * 0.5), MAT_TITAN);
-    b.addGeom(makeCylinder(0.025, 0.025, 0.38, 8), xform(-0.52, 0.16, -1.45, Math.PI * 0.44), MAT_TITAN);
-    b.addGeom(makeCylinder(0.025, 0.025, 0.38, 8), xform(0.52, 0.16, -1.45, Math.PI * 0.44), MAT_TITAN);
+    // Front tubular titanium bull bar & tow hooks
+    b.addGeom(makeCylinder(0.034, 0.034, 1.38, 10), xform(0, 0.22, -1.72, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.026, 0.026, 0.44, 8), xform(-0.52, 0.22, -1.52, Math.PI * 0.46), MAT_TITAN);
+    b.addGeom(makeCylinder(0.026, 0.026, 0.44, 8), xform( 0.52, 0.22, -1.52, Math.PI * 0.46), MAT_TITAN);
 
-    // Rear power pack, RTG cooling fins & roll cage
-    b.addGeom(makeBox(1.14, 0.48, 0.74), xform(0, 0.42, 1.12), MAT_GOLD);
-    b.addGeom(makeBox(1.20, 0.12, 0.80), xform(0, 0.68, 1.12), MAT_WHITE);
-    // Rear RTG / radiator fins
+    // Rear RTG radiator fins & angled solar wing
+    b.addGeom(makeBox(1.22, 0.10, 0.80), xform(0, 0.72, 1.12), MAT_WHITE);
     for (let i = -3; i <= 3; i++) {
-      b.addGeom(makeBox(0.025, 0.36, 0.26), xform(i * 0.15, 0.44, 1.54), MAT_DARK_MET);
+      b.addGeom(makeBox(0.028, 0.38, 0.26), xform(i * 0.15, 0.46, 1.56), MAT_DARK_MET);
     }
-    // Solar wing deck angled slightly on rear rack
-    b.addGeom(makeBox(1.10, 0.03, 0.64), xform(0, 0.77, 1.14, -0.14), MAT_SOLAR);
+    b.addGeom(makeBox(1.12, 0.035, 0.66), xform(0, 0.82, 1.14, -0.14), MAT_SOLAR);
 
-    // Open-cockpit tubular titanium roll cage & twin astronaut seats (Apollo LRV / Artemis LTV fusion)
+    // Open-cockpit tubular titanium roll cage + angled tinted wind deflector
     const pillars = [
-      [-0.58, 0.82, -0.45, 0.26],
-      [0.58, 0.82, -0.45, 0.26],
-      [-0.58, 0.86, 0.72, -0.14],
-      [0.58, 0.86, 0.72, -0.14],
+      [-0.58, 0.84, -0.45, 0.26], [0.58, 0.84, -0.45, 0.26],
+      [-0.58, 0.88,  0.72, -0.14], [0.58, 0.88,  0.72, -0.14],
     ];
     for (const [px, py, pz, tilt] of pillars) {
-      b.addGeom(makeCylinder(0.028, 0.028, 0.78, 10), xform(px, py, pz, tilt), MAT_TITAN);
+      b.addGeom(makeCylinder(0.030, 0.030, 0.78, 10), xform(px, py, pz, tilt), MAT_TITAN);
     }
-    // Top longitudinal & cross roll bars
-    b.addGeom(makeCylinder(0.028, 0.028, 1.18, 10), xform(-0.58, 1.20, 0.14, Math.PI * 0.5), MAT_TITAN);
-    b.addGeom(makeCylinder(0.028, 0.028, 1.18, 10), xform(0.58, 1.20, 0.14, Math.PI * 0.5), MAT_TITAN);
-    b.addGeom(makeCylinder(0.028, 0.028, 1.20, 10), xform(0, 1.18, -0.40, 0, 0, Math.PI * 0.5), MAT_TITAN);
-    b.addGeom(makeCylinder(0.028, 0.028, 1.20, 10), xform(0, 1.22, 0.70, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.028, 0.028, 1.20, 10), xform(-0.58, 1.22, 0.14, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.028, 0.028, 1.20, 10), xform( 0.58, 1.22, 0.14, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.028, 0.028, 1.20, 10), xform(0, 1.20, -0.40, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.028, 0.028, 1.20, 10), xform(0, 1.24,  0.70, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    // Tinted polycarbonate dust windshield
+    b.addGeom(makeBox(1.06, 0.36, 0.03), xform(0, 0.74, -0.58, -0.52), MAT_GLASS);
 
-    // Twin sculpted lunar-suit seats & central control console
+    // Twin astronaut seats + console + stereo mastcam + dish mast
     for (const sx of [-0.34, 0.34]) {
-      b.addGeom(makeBox(0.42, 0.08, 0.44), xform(sx, 0.65, 0.18), MAT_CARBON);
-      b.addGeom(makeBox(0.40, 0.52, 0.08), xform(sx, 0.90, 0.40, -0.22), MAT_WHITE);
+      b.addGeom(makeBox(0.42, 0.09, 0.44), xform(sx, 0.65, 0.18), MAT_CARBON);
+      b.addGeom(makeBox(0.40, 0.52, 0.09), xform(sx, 0.90, 0.40, -0.22), MAT_WHITE);
       b.addGeom(makeBox(0.28, 0.18, 0.09), xform(sx, 1.18, 0.45, -0.12), MAT_CARBON);
     }
-    // T-handle lunar hand controller & telemetry display
-    b.addGeom(makeBox(0.24, 0.28, 0.22), xform(0, 0.76, -0.32, -0.35), MAT_DARK_MET);
-    b.addGeom(makeBox(0.18, 0.12, 0.02), xform(0, 0.84, -0.22, -0.35), MAT_CYAN);
-    b.addGeom(makeCylinder(0.018, 0.018, 0.24, 8), xform(0, 0.88, -0.12, 0.25), MAT_TITAN);
-
-    // Forward Stereo Mastcam / Navcam Tower
+    b.addGeom(makeBox(0.26, 0.30, 0.24), xform(0, 0.76, -0.32, -0.35), MAT_DARK_MET);
+    b.addGeom(makeBox(0.20, 0.13, 0.02), xform(0, 0.85, -0.21, -0.35), MAT_CYAN);
     b.addGeom(makeCylinder(0.032, 0.038, 0.68, 10), xform(-0.42, 0.78, -0.96), MAT_TITAN);
-    b.addGeom(makeBox(0.32, 0.14, 0.16), xform(-0.42, 1.16, -0.96), MAT_WHITE);
-    b.addGeom(makeCylinder(0.038, 0.038, 0.08, 12), xform(-0.51, 1.16, -1.04, Math.PI * 0.5), MAT_CARBON);
-    b.addGeom(makeCylinder(0.038, 0.038, 0.08, 12), xform(-0.33, 1.16, -1.04, Math.PI * 0.5), MAT_CARBON);
-
-    // S-Band High-Gain Dish Mast Base (dish itself rotates dynamically to track Earth!)
+    b.addGeom(makeBox(0.34, 0.14, 0.17), xform(-0.42, 1.16, -0.96), MAT_WHITE);
+    b.addGeom(makeCylinder(0.04, 0.04, 0.09, 12), xform(-0.51, 1.16, -1.04, Math.PI * 0.5), MAT_GLASS);
+    b.addGeom(makeCylinder(0.04, 0.04, 0.09, 12), xform(-0.33, 1.16, -1.04, Math.PI * 0.5), MAT_GLASS);
     b.addGeom(makeCylinder(0.03, 0.04, 0.65, 10), xform(0.46, 0.98, 1.05), MAT_TITAN);
 
-    // Curved Dust Fenders over all 4 wheel wells (authentic Apollo dust guards!)
-    const wheelMounts = [
-      [-1.08, -1.22], [1.08, -1.22],
-      [-1.08,  1.24], [1.08,  1.24],
-    ];
-    for (const [wx, wz] of wheelMounts) {
-      b.addGeom(makeBox(0.44, 0.045, 0.72), xform(wx, 0.58, wz), MAT_WHITE);
-      b.addGeom(makeBox(0.44, 0.04, 0.34), xform(wx, 0.50, wz + 0.44, -0.52), MAT_CARBON);
-      b.addGeom(makeBox(0.44, 0.04, 0.34), xform(wx, 0.50, wz - 0.44, 0.52), MAT_CARBON);
-      // Suspension chassis mounting brackets
-      b.addGeom(makeBox(0.18, 0.22, 0.30), xform(Math.sign(wx) * 0.68, 0.14, wz), MAT_DARK_MET);
+    // Sculpted arched dust fenders over all 4 wheel wells
+    const wMounts = [[-1.08, -1.22], [1.08, -1.22], [-1.08, 1.24], [1.08, 1.24]];
+    for (const [wx, wz] of wMounts) {
+      b.addGeom(makeBox(0.44, 0.045, 0.70), xform(wx, 0.58, wz), MAT_WHITE);
+      b.addGeom(makeBox(0.44, 0.04, 0.36), xform(wx, 0.49, wz + 0.44, -0.54), MAT_CARBON);
+      b.addGeom(makeBox(0.44, 0.04, 0.36), xform(wx, 0.49, wz - 0.44,  0.54), MAT_CARBON);
+      b.addGeom(makeBox(0.20, 0.24, 0.30), xform(Math.sign(wx) * 0.68, 0.14, wz), MAT_DARK_MET);
     }
 
-    // Twin High-Intensity LED Headlights (front)
+    // Twin LED Headlights, Roof Light Bar, Tail Lights & RCS Pods
     for (const hx of [-0.52, 0.52]) {
-      b.addGeom(makeBox(0.24, 0.12, 0.12), xform(hx, 0.38, -1.46), MAT_DARK_MET);
-      b.addGeom(makeBox(0.19, 0.08, 0.04), xform(hx, 0.38, -1.52), MAT_HEADLIGHT);
+      b.addGeom(makeBox(0.24, 0.12, 0.12), xform(hx, 0.38, -1.48), MAT_DARK_MET);
+      b.addGeom(makeBox(0.19, 0.08, 0.04), xform(hx, 0.38, -1.55), MAT_HEADLIGHT);
     }
-    // Roof Aux Light Bar
-    b.addGeom(makeBox(0.84, 0.07, 0.09), xform(0, 1.24, -0.44), MAT_DARK_MET);
-    b.addGeom(makeBox(0.76, 0.045, 0.03), xform(0, 1.24, -0.49), MAT_HEADLIGHT);
-
-    // Rear Red Brake/Position LEDs & Amber Strobe Beacon
+    b.addGeom(makeBox(0.84, 0.07, 0.09), xform(0, 1.26, -0.44), MAT_DARK_MET);
+    b.addGeom(makeBox(0.76, 0.045, 0.03), xform(0, 1.26, -0.49), MAT_HEADLIGHT);
     for (const tx of [-0.48, 0.48]) {
-      b.addGeom(makeBox(0.22, 0.08, 0.05), xform(tx, 0.58, 1.52), MAT_TAILLIGHT);
+      b.addGeom(makeBox(0.24, 0.08, 0.05), xform(tx, 0.58, 1.54), MAT_TAILLIGHT);
     }
-    b.addGeom(makeSphere(0.055, 8, 12), xform(0, 1.28, 0.70), MAT_AMBER);
-
-    // 4 Corner Cold-Gas RCS Attitude Thruster Pods (for mid-air pitch/roll control!)
-    const rcsPos = [
-      [-0.64, 0.36, -1.28], [0.64, 0.36, -1.28],
-      [-0.64, 0.52,  1.28], [0.64, 0.52,  1.28],
-    ];
+    b.addGeom(makeSphere(0.055, 8, 12), xform(0, 1.30, 0.70), MAT_AMBER);
+    const rcsPos = [[-0.64, 0.36, -1.28], [0.64, 0.36, -1.28], [-0.64, 0.52, 1.28], [0.64, 0.52, 1.28]];
     for (const [rx, ry, rz] of rcsPos) {
       b.addGeom(makeCylinder(0.042, 0.025, 0.10, 10), xform(rx, ry + 0.04, rz), MAT_DARK_MET);
       b.addGeom(makeCylinder(0.025, 0.042, 0.10, 10), xform(rx, ry - 0.08, rz), MAT_DARK_MET);
     }
 
-    const chassis = createMesh(gl, b.build());
-
-    // --- B. Articulated High-Gain Parabolic Dish (tracks Earth) ---
-    const dB = new GeometryBuilder();
-    dB.addGeom(makeDish(0.46, 0.14, 6, 22), xform(0, 0, 0, Math.PI * 0.5), MAT_GOLD);
-    dB.addGeom(makeCylinder(0.015, 0.015, 0.36, 8), xform(0, 0, -0.18, Math.PI * 0.5), MAT_TITAN);
-    dB.addGeom(makeCylinder(0.045, 0.035, 0.08, 10), xform(0, 0, -0.36, Math.PI * 0.5), MAT_WHITE);
-    const dish = createMesh(gl, dB.build());
-
-    // --- C. Detailed Lunar Mesh Wheel (Radius = 0.48m, Width = 0.32m) ---
-    const wB = new GeometryBuilder();
-    // Main woven-titanium chevron tire barrel (cylinder axis along X)
-    wB.addGeom(makeCylinder(0.48, 0.48, 0.32, 28, false), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_TIRE);
-    // Outer & inner rim rings + deep-dish hub motor housing
-    wB.addGeom(makeCylinder(0.36, 0.47, 0.05, 24, true), xform(0.145, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
-    wB.addGeom(makeCylinder(0.47, 0.36, 0.05, 24, true), xform(-0.145, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
-    // Electric hub motor core (gold thermal cap + titanium bolts)
-    wB.addGeom(makeCylinder(0.20, 0.20, 0.35, 16, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_GOLD);
-    // 6 heavy-duty spokes so wheel rotation is unmistakably visible!
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      wB.addGeom(makeBox(0.06, 0.72, 0.065), xform(0.13, 0, 0, a), MAT_TITAN);
-      wB.addGeom(makeBox(0.06, 0.72, 0.065), xform(-0.13, 0, 0, a), MAT_TITAN);
-    }
-    const wheel = createMesh(gl, wB.build());
-
-    // --- D. Suspension Wishbone / Strut Unit (stretched dynamically from chassis to each hub!) ---
-    const sB = new GeometryBuilder();
-    // Unit cylinder along Z from 0 to 1
-    sB.addGeom(makeCylinder(0.032, 0.032, 1.0, 8), xform(0, 0, 0.5, Math.PI * 0.5), MAT_TITAN);
-    sB.addGeom(makeCylinder(0.048, 0.048, 0.45, 8), xform(0, 0, 0.32, Math.PI * 0.5), MAT_GOLD);
-    const strut = createMesh(gl, sB.build());
-
-    return { chassis, dish, wheel, strut };
+    return {
+      id: 'selene4',
+      name: 'SELENE-IV LTV (4×4)',
+      shortName: 'SELENE-IV 4×4',
+      chassis: createMesh(gl, b.build()),
+      dish: buildDishMesh(gl, 0.46),
+      dishMount: [0.46, 1.32, 1.05],
+      wheel: buildLunarWheelMesh(gl, 0.48, 0.32, false),
+      strut: buildStrutMesh(gl, 0.032),
+      spec: {
+        mass: 420,
+        inertiaInv: [1 / 360, 1 / 520, 1 / 240],
+        wheelRadius: 0.48,
+        wheelWidth: 0.34,
+        suspRest: 0.68,
+        suspMin: 0.14,
+        suspK: 2600,
+        suspC: 1150,
+        drivePower: 1280,
+        boostPower: 1960,
+        maxSpeed: 28.5,
+        boostSpeed: 39.5,
+        maxSteer: 0.56,
+        colRadius: 1.45,
+        camBack: 6.8,
+        camUp: 2.45,
+        fpvPos: [-0.32, 1.38, -0.72],
+        headlights: { x: 0.52, y: 0.42, z: -1.55 },
+        motorPitchScale: 1.0,
+        mounts: [
+          { name: 'FL', x: -1.08, y: 0.12, z: -1.22, steerMode: 1,  side: -1, innerX: -0.62, upperY: 0.42 },
+          { name: 'FR', x:  1.08, y: 0.12, z: -1.22, steerMode: 1,  side:  1, innerX:  0.62, upperY: 0.42 },
+          { name: 'RL', x: -1.08, y: 0.12, z:  1.24, steerMode: -1, side: -1, innerX: -0.62, upperY: 0.42 },
+          { name: 'RR', x:  1.08, y: 0.12, z:  1.24, steerMode: -1, side:  1, innerX:  0.62, upperY: 0.42 },
+        ],
+        bodyColliders: [
+          [-0.62, -0.10, -1.42], [0.62, -0.10, -1.42], [-0.62, -0.10, 1.42], [0.62, -0.10, 1.42],
+          [-0.58,  1.24, -0.40], [0.58,  1.24, -0.40], [-0.58,  1.26, 0.70], [0.58,  1.26, 0.70],
+        ],
+      },
+    };
   }
 
-  // ---- 2. Selene-IV Lunar Descent Lander Base (placed near spawn as an iconic landmark!) ----
-  function createLanderModel(gl) {
+  // =========================================================================
+  // VEHICLE 2: TITAN-6 HAB ROVER (Large 6-Wheel Pressurized Lunar Expedition Vehicle!)
+  // =========================================================================
+  function createTitan6Vehicle(gl) {
     const b = new GeometryBuilder();
 
-    // Octagonal Gold-Kapton Descent Stage
+    // Sculpted pressurized aerospace habitat hull (5.2m long, 2.2m wide cabin!)
+    const habSections = [
+      { z: -2.65, pts: symRing([[0, 0.36], [0.76, 0.40], [0.96, 0.66], [0.84, 1.02], [0, 1.08]]) },
+      { z: -2.05, pts: symRing([[0, 0.12], [0.96, 0.18], [1.14, 0.68], [0.96, 1.62], [0, 1.72]]) },
+      { z: -0.80, pts: symRing([[0, 0.04], [1.02, 0.12], [1.18, 0.74], [1.04, 1.82], [0, 1.92]]) },
+      { z:  1.65, pts: symRing([[0, 0.04], [1.02, 0.12], [1.18, 0.74], [1.04, 1.82], [0, 1.92]]) },
+      { z:  2.45, pts: symRing([[0, 0.18], [0.92, 0.24], [1.08, 0.76], [0.94, 1.68], [0, 1.76]]) },
+      { z:  2.72, pts: symRing([[0, 0.34], [0.78, 0.40], [0.92, 0.78], [0.78, 1.46], [0, 1.54]]) },
+    ];
+    b.addGeom(makeLoftedBody(habSections), null, MAT_WHITE);
+
+    // Panoramic dark tinted forward & side cockpit observation windows
+    b.addGeom(makeBox(1.56, 0.64, 0.08), xform(0, 1.24, -2.24, -0.46), MAT_GLASS);
+    b.addGeom(makeBox(0.08, 0.50, 0.92), xform(-1.08, 1.26, -1.45, 0, 0, -0.14), MAT_GLASS);
+    b.addGeom(makeBox(0.08, 0.50, 0.92), xform( 1.08, 1.26, -1.45, 0, 0,  0.14), MAT_GLASS);
+    // Side lab porthole windows
+    for (const pz of [-0.1, 0.9]) {
+      b.addGeom(makeCylinder(0.24, 0.24, 2.38, 16, true), xform(0, 1.24, pz, 0, 0, Math.PI * 0.5), MAT_GLASS);
+      b.addGeom(makeCylinder(0.29, 0.29, 2.32, 16, true), xform(0, 1.24, pz, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+    }
+
+    // Gold Kapton MLI lower thermal skirt, nose bumper shield & rear power module
+    b.addGeom(makeBox(2.08, 0.42, 3.80), xform(0, 0.38, 0.10), MAT_GOLD);
+    b.addGeom(makeBox(1.66, 0.34, 0.52), xform(0, 0.52, -2.42), MAT_GOLD);
+    b.addGeom(makeBox(1.42, 0.96, 0.22), xform(0, 1.02, 2.74), MAT_DARK_MET); // Rear airlock hatch ring
+    b.addGeom(makeBox(0.86, 0.76, 0.16), xform(0, 1.02, 2.82), MAT_WHITE);    // Airlock door
+    // Artemis orange side stripes
+    b.addGeom(makeBox(2.38, 0.12, 3.10), xform(0, 0.76, 0.20), MAT_ORANGE);
+
+    // ---- HEAVY-DUTY 6x6 UNDERBELLY DETAIL (visible during massive lunar flips!) ----
+    // Twin massive longitudinal titanium frame rails
+    b.addGeom(makeBox(0.22, 0.18, 4.95), xform(-0.56, -0.02, 0.0), MAT_TITAN);
+    b.addGeom(makeBox(0.22, 0.18, 4.95), xform( 0.56, -0.02, 0.0), MAT_TITAN);
+    // 3 heavy cross-axle drive motor housings (Front, Mid, Rear axles!)
+    for (const az of [-2.10, 0.0, 2.10]) {
+      b.addGeom(makeCylinder(0.16, 0.16, 1.72, 12, true), xform(0, 0.0, az, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      b.addGeom(makeBox(0.68, 0.22, 0.44), xform(0, -0.04, az), MAT_GOLD); // Thermal axle inverter housing
+    }
+    // Armored underbelly battery vaults & skid ribs
+    b.addGeom(makeBox(0.92, 0.14, 1.48), xform(0, -0.04, -1.05), MAT_CARBON);
+    b.addGeom(makeBox(0.92, 0.14, 1.48), xform(0, -0.04,  1.05), MAT_CARBON);
+    for (let z = -1.65; z <= 1.65; z += 0.55) {
+      b.addGeom(makeBox(1.48, 0.06, 0.10), xform(0, -0.12, z), MAT_TITAN);
+    }
+    // Front armored approach skid plate
+    b.addGeom(makeBox(1.45, 0.08, 0.75), xform(0, 0.16, -2.52, -0.48), MAT_TITAN);
+
+    // Roof utility rack, dual solar arrays, cryo oxygen tanks & light bar
+    b.addGeom(makeBox(1.88, 0.08, 2.85), xform(0, 1.98, 0.35), MAT_DARK_MET);
+    b.addGeom(makeBox(1.76, 0.04, 1.25), xform(0, 2.06, -0.35), MAT_SOLAR);
+    b.addGeom(makeBox(1.76, 0.04, 1.25), xform(0, 2.06,  1.10), MAT_SOLAR);
+    // Pressurized spherical/cylindrical O2/H2 cryo tanks tucked along rear roof edges
+    b.addGeom(makeCylinder(0.22, 0.22, 1.20, 12, true), xform(-0.98, 1.84, 1.25, Math.PI * 0.5), MAT_GOLD);
+    b.addGeom(makeCylinder(0.22, 0.22, 1.20, 12, true), xform( 0.98, 1.84, 1.25, Math.PI * 0.5), MAT_GOLD);
+    // Dish mast
+    b.addGeom(makeCylinder(0.045, 0.055, 0.72, 10), xform(0.68, 2.34, 1.45), MAT_TITAN);
+
+    // Heavy front tubular bull-bar & 6 arched dust fenders
+    b.addGeom(makeCylinder(0.05, 0.05, 2.25, 10), xform(0, 0.52, -2.84, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.04, 0.04, 0.55, 8), xform(-0.78, 0.52, -2.62, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.04, 0.04, 0.55, 8), xform( 0.78, 0.52, -2.62, Math.PI * 0.5), MAT_TITAN);
+    for (const wz of [-2.10, 0.0, 2.10]) {
+      for (const sx of [-1, 1]) {
+        const wx = sx * 1.46;
+        b.addGeom(makeBox(0.56, 0.06, 0.92), xform(wx, 0.80, wz), MAT_WHITE);
+        b.addGeom(makeBox(0.56, 0.05, 0.44), xform(wx, 0.68, wz + 0.56, -0.52), MAT_CARBON);
+        b.addGeom(makeBox(0.56, 0.05, 0.44), xform(wx, 0.68, wz - 0.56,  0.52), MAT_CARBON);
+      }
+    }
+
+    // Twin heavy headlights + roof expedition floodlight bar + rear LEDs + amber beacon
+    for (const hx of [-0.68, 0.68]) {
+      b.addGeom(makeBox(0.32, 0.16, 0.14), xform(hx, 0.62, -2.66), MAT_DARK_MET);
+      b.addGeom(makeBox(0.26, 0.11, 0.04), xform(hx, 0.62, -2.74), MAT_HEADLIGHT);
+    }
+    b.addGeom(makeBox(1.42, 0.10, 0.14), xform(0, 1.98, -1.55), MAT_DARK_MET);
+    b.addGeom(makeBox(1.30, 0.07, 0.04), xform(0, 1.98, -1.63), MAT_HEADLIGHT);
+    for (const tx of [-0.74, 0.74]) {
+      b.addGeom(makeBox(0.28, 0.12, 0.06), xform(tx, 0.92, 2.75), MAT_TAILLIGHT);
+    }
+    b.addGeom(makeSphere(0.08, 10, 12), xform(-0.68, 2.16, 1.45), MAT_AMBER);
+
+    return {
+      id: 'titan6',
+      name: 'TITAN-6 HAB ROVER (6×6)',
+      shortName: 'TITAN-6 6×6',
+      chassis: createMesh(gl, b.build()),
+      dish: buildDishMesh(gl, 0.56),
+      dishMount: [0.68, 2.72, 1.45],
+      wheel: buildLunarWheelMesh(gl, 0.60, 0.42, false),
+      strut: buildStrutMesh(gl, 0.044),
+      spec: {
+        mass: 780,
+        inertiaInv: [1 / 920, 1 / 1280, 1 / 520],
+        wheelRadius: 0.60,
+        wheelWidth: 0.46,
+        suspRest: 0.84,
+        suspMin: 0.18,
+        suspK: 3400,
+        suspC: 1550,
+        drivePower: 1450, // x6 wheels = 8,700 N normal, 13,200 N boosted!
+        boostPower: 2200,
+        maxSpeed: 26.5,
+        boostSpeed: 36.5,
+        maxSteer: 0.48,
+        colRadius: 2.05,
+        camBack: 9.2,
+        camUp: 3.35,
+        fpvPos: [0.0, 1.54, -1.95],
+        headlights: { x: 0.68, y: 0.68, z: -2.75 },
+        motorPitchScale: 0.78, // Deeper heavy-torque electric whine!
+        mounts: [
+          { name: 'FL', x: -1.46, y: 0.22, z: -2.10, steerMode: 1,  side: -1, innerX: -0.82, upperY: 0.58 },
+          { name: 'FR', x:  1.46, y: 0.22, z: -2.10, steerMode: 1,  side:  1, innerX:  0.82, upperY: 0.58 },
+          { name: 'ML', x: -1.46, y: 0.22, z:  0.00, steerMode: 0,  side: -1, innerX: -0.82, upperY: 0.58 },
+          { name: 'MR', x:  1.46, y: 0.22, z:  0.00, steerMode: 0,  side:  1, innerX:  0.82, upperY: 0.58 },
+          { name: 'RL', x: -1.46, y: 0.22, z:  2.10, steerMode: -1, side: -1, innerX: -0.82, upperY: 0.58 },
+          { name: 'RR', x:  1.46, y: 0.22, z:  2.10, steerMode: -1, side:  1, innerX:  0.82, upperY: 0.58 },
+        ],
+        bodyColliders: [
+          [-0.96, -0.08, -2.45], [0.96, -0.08, -2.45], [-0.96, -0.08, 2.45], [0.96, -0.08, 2.45],
+          [-0.96,  1.96, -1.60], [0.96,  1.96, -1.60], [-0.96,  1.96, 1.85], [0.96,  1.96, 1.85],
+        ],
+      },
+    };
+  }
+
+  // =========================================================================
+  // VEHICLE 3: TESLA ROADSTER (SpaceX Lunar Edition — Sculpted Electric Supercar!)
+  // =========================================================================
+  function createRoadsterVehicle(gl) {
+    const b = new GeometryBuilder();
+
+    // Sculpted aerodynamic 2-door fastback supercar lower body (glossy Midnight Cherry Red Clearcoat!)
+    const bodySections = [
+      // Razor-sharp aerodynamic nose splitter tip
+      { z: -2.32, pts: symRing([[0, 0.06], [0.58, 0.08], [0.76, 0.16], [0.68, 0.28], [0.42, 0.34], [0, 0.36]]) },
+      // Aggressive sloped hood & front fender bulge
+      { z: -1.78, pts: symRing([[0, 0.02], [0.84, 0.04], [0.98, 0.26], [0.92, 0.54], [0.62, 0.58], [0, 0.54]]) },
+      // Front wheel-arch crest & cowling
+      { z: -1.12, pts: symRing([[0, 0.00], [0.88, 0.02], [1.02, 0.28], [0.96, 0.64], [0.74, 0.68], [0, 0.64]]) },
+      // Sculpted pinched waist / side aero intake doors
+      { z: -0.25, pts: symRing([[0, 0.00], [0.84, 0.02], [0.95, 0.26], [0.92, 0.62], [0.78, 0.68], [0, 0.66]]) },
+      // Muscular flared rear haunches!
+      { z:  0.85, pts: symRing([[0, 0.00], [0.90, 0.04], [1.04, 0.30], [0.98, 0.72], [0.76, 0.76], [0, 0.74]]) },
+      // Sweeping fastback rear deck & ducktail lip
+      { z:  1.72, pts: symRing([[0, 0.06], [0.88, 0.10], [1.00, 0.36], [0.92, 0.74], [0.68, 0.78], [0, 0.76]]) },
+      // Kammback rear tail fascia
+      { z:  2.22, pts: symRing([[0, 0.18], [0.78, 0.22], [0.90, 0.44], [0.82, 0.72], [0.58, 0.76], [0, 0.74]]) },
+    ];
+    b.addGeom(makeLoftedBody(bodySections), null, MAT_ROADSTER);
+
+    // Teardrop Sleek Panoramic Tinted Glass Canopy / Fastback Greenhouse
+    const canopySections = [
+      { z: -0.96, pts: symRing([[0, 0.60], [0.68, 0.62], [0.64, 0.68], [0, 0.70]]) },
+      { z: -0.35, pts: symRing([[0, 0.62], [0.72, 0.64], [0.60, 0.96], [0, 1.04]]) },
+      { z:  0.32, pts: symRing([[0, 0.64], [0.70, 0.66], [0.56, 1.00], [0, 1.08]]) },
+      { z:  1.08, pts: symRing([[0, 0.68], [0.66, 0.70], [0.48, 0.88], [0, 0.94]]) },
+      { z:  1.72, pts: symRing([[0, 0.72], [0.54, 0.73], [0.40, 0.77], [0, 0.78]]) },
+    ];
+    b.addGeom(makeLoftedBody(canopySections), null, MAT_GLASS);
+
+    // Carbon-Fiber Aero Package: Front Splitter, Side Skirts, Active Rear Wing & Rear Fascia
+    b.addGeom(makeBox(1.88, 0.045, 0.48), xform(0, 0.02, -2.18), MAT_CARBON); // Front chin splitter
+    b.addGeom(makeBox(0.14, 0.08, 2.20), xform(-0.94, 0.04, 0.0), MAT_CARBON); // Left side skirt
+    b.addGeom(makeBox(0.14, 0.08, 2.20), xform( 0.94, 0.04, 0.0), MAT_CARBON); // Right side skirt
+    b.addGeom(makeBox(1.56, 0.24, 0.08), xform(0, 0.42, 2.22), MAT_CARBON); // Rear recessed tail panel
+    // Sleek raised carbon rear aero wing
+    b.addGeom(makeBox(1.74, 0.035, 0.24), xform(0, 0.86, 2.08, 0.14), MAT_CARBON);
+    b.addGeom(makeBox(0.05, 0.14, 0.16), xform(-0.56, 0.78, 2.06), MAT_CARBON);
+    b.addGeom(makeBox(0.05, 0.14, 0.16), xform( 0.56, 0.78, 2.06), MAT_CARBON);
+
+    // SpaceX Cold-Gas Thruster Package (tucked in rear license-plate bay + chrome side mirrors!)
+    b.addGeom(makeCylinder(0.065, 0.045, 0.16, 12), xform(-0.18, 0.42, 2.28, Math.PI * 0.5), MAT_CHROME);
+    b.addGeom(makeCylinder(0.065, 0.045, 0.16, 12), xform( 0.18, 0.42, 2.28, Math.PI * 0.5), MAT_CHROME);
+    b.addGeom(makeBox(0.18, 0.07, 0.12), xform(-0.98, 0.72, -0.58), MAT_ROADSTER);
+    b.addGeom(makeBox(0.18, 0.07, 0.12), xform( 0.98, 0.72, -0.58), MAT_ROADSTER);
+
+    // ---- SUPERCAR AERODYNAMIC FLAT UNDERBODY & REAR VENTURI DIFFUSER (visible mid-flip!) ----
+    // Full flat carbon floor pan + structural aluminum battery pack ribs
+    b.addGeom(makeBox(1.64, 0.05, 3.60), xform(0, -0.02, -0.05), MAT_CARBON);
+    b.addGeom(makeBox(1.36, 0.06, 2.10), xform(0, -0.04, 0.02), MAT_DARK_MET); // 200 kWh structural battery pack tray
+    for (let z = -0.85; z <= 0.85; z += 0.34) {
+      b.addGeom(makeBox(1.42, 0.03, 0.05), xform(0, -0.065, z), MAT_TITAN); // Battery armor cross-ribs
+    }
+    // Gold lunar-thermal foil lining around tri-motor inverter bays underneath
+    b.addGeom(makeBox(0.76, 0.07, 0.52), xform(0, -0.04, -1.32), MAT_GOLD);
+    b.addGeom(makeBox(0.92, 0.07, 0.58), xform(0, -0.04,  1.34), MAT_GOLD);
+    // Aggressive Rear Venturi Diffuser Tunnels (6 vertical aero strakes!)
+    for (let i = -2.5; i <= 2.5; i += 1.0) {
+      b.addGeom(makeBox(0.035, 0.18, 0.68), xform(i * 0.26, 0.08, 1.92, 0.18), MAT_CARBON);
+    }
+
+    // Razor-Sharp Signature White LED Headlights & Full-Width Crimson LED Taillight Bar
+    b.addGeom(makeBox(0.46, 0.055, 0.08), xform(-0.62, 0.36, -2.18, 0.15, 0.24), MAT_HEADLIGHT);
+    b.addGeom(makeBox(0.46, 0.055, 0.08), xform( 0.62, 0.36, -2.18, 0.15, -0.24), MAT_HEADLIGHT);
+    b.addGeom(makeBox(1.62, 0.065, 0.06), xform(0, 0.64, 2.23), MAT_TAILLIGHT);
+    b.addGeom(makeBox(0.54, 0.035, 0.04), xform(0, 0.78, 1.78), MAT_TAILLIGHT); // Center brake light strip
+
+    return {
+      id: 'roadster',
+      name: 'TESLA ROADSTER (SPACEX EDITION)',
+      shortName: 'TESLA ROADSTER',
+      chassis: createMesh(gl, b.build()),
+      dish: null, // Sleek supercar has integrated conformal phased-array antenna (no bulky dish!)
+      dishMount: null,
+      wheel: buildLunarWheelMesh(gl, 0.42, 0.34, true),
+      strut: buildStrutMesh(gl, 0.026),
+      spec: {
+        mass: 540,
+        inertiaInv: [1 / 420, 1 / 620, 1 / 250],
+        wheelRadius: 0.42,
+        wheelWidth: 0.36,
+        suspRest: 0.44,
+        suspMin: 0.11,
+        suspK: 3200,
+        suspC: 1350,
+        drivePower: 1950, // Plaid tri-motor blistering lunar acceleration!
+        boostPower: 3100, // SpaceX Cold-Gas Thruster Overdrive!
+        maxSpeed: 39.0,   // ~140 km/h normal
+        boostSpeed: 54.0, // ~194 km/h SpaceX Overdrive!
+        maxSteer: 0.50,
+        colRadius: 1.55,
+        camBack: 6.4,
+        camUp: 2.15,
+        fpvPos: [-0.34, 0.94, -0.18],
+        headlights: { x: 0.62, y: 0.38, z: -2.22 },
+        motorPitchScale: 1.32, // High-pitched futuristic Plaid/Roadster tri-motor whine!
+        mounts: [
+          { name: 'FL', x: -1.02, y: 0.14, z: -1.42, steerMode: 1,  side: -1, innerX: -0.58, upperY: 0.36 },
+          { name: 'FR', x:  1.02, y: 0.14, z: -1.42, steerMode: 1,  side:  1, innerX:  0.58, upperY: 0.36 },
+          { name: 'RL', x: -1.04, y: 0.14, z:  1.38, steerMode: -1, side: -1, innerX: -0.58, upperY: 0.36 },
+          { name: 'RR', x:  1.04, y: 0.14, z:  1.38, steerMode: -1, side:  1, innerX:  0.58, upperY: 0.36 },
+        ],
+        bodyColliders: [
+          [-0.82, -0.06, -2.05], [0.82, -0.06, -2.05], [-0.82, -0.06, 2.05], [0.82, -0.06, 2.05],
+          [-0.56,  1.04, -0.25], [0.56,  1.04, -0.25], [-0.52,  1.06, 0.45], [0.52,  1.06, 0.45],
+        ],
+      },
+    };
+  }
+
+  function createVehicleCatalog(gl) {
+    return [
+      createSelene4Vehicle(gl),
+      createTitan6Vehicle(gl),
+      createRoadsterVehicle(gl),
+    ];
+  }
+
+  // ---- Selene-IV Lunar Descent Lander Base ----
+  function createLanderModel(gl) {
+    const b = new GeometryBuilder();
     b.addGeom(makeCylinder(2.55, 2.75, 1.85, 8, true), xform(0, 2.35, 0), MAT_GOLD);
-    // White Upper Ascent Crew Cabin Module
     b.addGeom(makeCylinder(1.68, 1.92, 2.15, 8, true), xform(0, 4.30, 0), MAT_WHITE);
-    // Top docking collar & dark triangular Apollo-style cockpit windows
     b.addGeom(makeCylinder(0.85, 1.05, 0.52, 12, true), xform(0, 5.55, 0), MAT_TITAN);
-    b.addGeom(makeBox(0.72, 0.46, 0.14), xform(-0.46, 4.55, 1.72, -0.18, -0.28), MAT_CARBON);
-    b.addGeom(makeBox(0.72, 0.46, 0.14), xform(0.46, 4.55, 1.72, -0.18, 0.28), MAT_CARBON);
-    // Descent engine nozzle bell underneath
+    b.addGeom(makeBox(0.72, 0.46, 0.14), xform(-0.46, 4.55, 1.72, -0.18, -0.28), MAT_GLASS);
+    b.addGeom(makeBox(0.72, 0.46, 0.14), xform( 0.46, 4.55, 1.72, -0.18,  0.28), MAT_GLASS);
     b.addGeom(makeCylinder(0.42, 0.92, 1.10, 18, false), xform(0, 1.02, 0), MAT_DARK_MET);
 
-    // 4 Wide Splayed Landing Legs & Circular Footpads
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
       const ca = Math.cos(a), sa = Math.sin(a);
-      // Footpad resting on lunar regolith
       b.addGeom(makeCylinder(0.58, 0.64, 0.14, 14, true), xform(ca * 4.35, 0.08, sa * 4.35), MAT_GOLD);
-      // Primary diagonal leg strut
       const legM = Mat4.create();
       Mat4.fromTranslation(legM, ca * 3.25, 1.45, sa * 3.25);
       Mat4.rotateY(legM, legM, -a);
       Mat4.rotateZ(legM, legM, 0.66);
       b.addGeom(makeCylinder(0.085, 0.075, 3.45, 10), legM, MAT_TITAN);
-      // Secondary lower brace
       const brM = Mat4.create();
       Mat4.fromTranslation(brM, ca * 3.0, 1.02, sa * 3.0);
       Mat4.rotateY(brM, brM, -a);
@@ -223,24 +536,18 @@ window.LunarSim = window.LunarSim || {};
       b.addGeom(makeCylinder(0.055, 0.055, 2.4, 8), brM, MAT_DARK_MET);
     }
 
-    // Comm Dish & Blinking Base Beacon on roof
     b.addGeom(makeCylinder(0.05, 0.06, 1.4, 8), xform(1.15, 5.85, -0.6), MAT_TITAN);
     b.addGeom(makeDish(0.78, 0.22, 6, 20), xform(1.15, 6.45, -0.6, 0.72, -0.45), MAT_WHITE);
     b.addGeom(makeSphere(0.14, 10, 14), xform(0, 6.02, 0), MAT_AMBER);
-
-    // External High-Tech Solar Array Wing
     b.addGeom(makeBox(3.4, 0.06, 1.35), xform(-3.65, 3.6, 0.0, 0.35), MAT_SOLAR);
     b.addGeom(makeCylinder(0.06, 0.06, 1.8, 8), xform(-2.1, 3.6, 0, 0, 0, Math.PI * 0.5), MAT_TITAN);
-
     return createMesh(gl, b.build());
   }
 
-  // ---- 3. Photorealistic 3D Earth Sphere ----
   function createEarthMesh(gl) {
     return createMesh(gl, makeSphere(1.0, 32, 48));
   }
 
-  // ---- 4. Jump Beacon Gate / Waypoint Pylon ----
   function createBeaconMesh(gl) {
     const b = new GeometryBuilder();
     b.addGeom(makeCylinder(0.32, 0.45, 0.4, 10), xform(0, 0.2, 0), MAT_DARK_MET);
@@ -250,7 +557,7 @@ window.LunarSim = window.LunarSim || {};
   }
 
   NS.Models = {
-    createRoverModels,
+    createVehicleCatalog,
     createLanderModel,
     createEarthMesh,
     createBeaconMesh,

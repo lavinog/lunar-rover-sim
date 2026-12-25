@@ -55,6 +55,7 @@ window.LunarSim = window.LunarSim || {};
   precision highp sampler2DShadow;
 
   in vec3 vWorldPos;
+  in vec3 vLocalPos;
   in vec3 vWorldNorm;
   in vec2 vUv;
   in vec4 vCol;
@@ -247,6 +248,7 @@ window.LunarSim = window.LunarSim || {};
   uniform mat4 uLightVP;
 
   out vec3 vWorldPos;
+  out vec3 vLocalPos;
   out vec3 vWorldNorm;
   out vec2 vUv;
   out vec4 vCol;
@@ -255,6 +257,7 @@ window.LunarSim = window.LunarSim || {};
   void main() {
     vec4 wp = uModel * vec4(aPos, 1.0);
     vWorldPos = wp.xyz;
+    vLocalPos = aPos;
     mat3 nMat = transpose(inverse(mat3(uModel)));
     vWorldNorm = normalize(nMat * aNorm);
     vUv = aUv;
@@ -268,6 +271,7 @@ window.LunarSim = window.LunarSim || {};
   precision highp sampler2DShadow;
 
   in vec3 vWorldPos;
+  in vec3 vLocalPos;
   in vec3 vWorldNorm;
   in vec2 vUv;
   in vec4 vCol;
@@ -318,12 +322,14 @@ window.LunarSim = window.LunarSim || {};
 
   void main() {
     // Material ID packed into vCol.a:
-    // 0.0 = White ceramic/thermal paint
-    // 0.2 = Brushed titanium/aluminum metal
-    // 0.4 = Crinkled Gold Kapton MLI thermal foil
-    // 0.6 = Dark carbon composite / solar panel
-    // 0.8 = Woven metallic lunar tire
-    // 1.0 = Emissive LED / beacon
+    // 0.00 = White ceramic/thermal paint
+    // 0.10 = Glossy Metallic Clearcoat Car Paint (Tesla Roadster)
+    // 0.22 = Brushed titanium/aluminum metal
+    // 0.40 = Crinkled Gold Kapton MLI thermal foil (object-space locked, zero swimming!)
+    // 0.56 = Dark carbon composite / solar panel
+    // 0.68 = Tinted reflective aerospace/supercar glass canopy
+    // 0.82 = Woven metallic lunar tire / roadster tread
+    // 1.00 = Emissive LED / beacon
     float matId = vCol.a;
     vec3 N = normalize(vWorldNorm);
     vec3 V = normalize(uCamPos - vWorldPos);
@@ -334,40 +340,53 @@ window.LunarSim = window.LunarSim || {};
 
     vec3 albedo = vCol.rgb;
     float metallic = 0.05;
-    float roughness = 0.45;
+    float roughness = 0.42;
+    float clearcoat = 0.0;
     vec3 emissive = vec3(0.0);
 
     if (matId > 0.92) {
       // Emissive LEDs / Headlights / Tail lights
       emissive = vCol.rgb * (2.6 + uEmissiveBoost * 3.0);
-      roughness = 0.15;
-    } else if (matId > 0.72) {
-      // Woven titanium chevron lunar tire
+      roughness = 0.14;
+    } else if (matId > 0.75) {
+      // Woven titanium chevron lunar tire (locked strictly to mesh UVs)
       vec4 tAlb = texture(uTireAlbedo, vec2(vUv.x * 2.0, vUv.y));
       vec3 tN = texture(uTireNormal, vec2(vUv.x * 2.0, vUv.y)).xyz * 2.0 - 1.0;
       N = normalize(T * tN.x * 0.85 + B * tN.y * 0.85 + N);
       albedo = tAlb.rgb * vCol.rgb;
-      metallic = 0.68;
+      metallic = 0.62;
       roughness = tAlb.a;
-    } else if (matId > 0.52) {
+    } else if (matId > 0.62) {
+      // Glossy tinted glass canopy (high Fresnel mirror reflections)
+      albedo = vCol.rgb * 0.35;
+      metallic = 0.12;
+      roughness = 0.06;
+      clearcoat = 1.0;
+    } else if (matId > 0.48) {
       // Dark carbon composite / solar arrays
-      metallic = 0.25;
-      roughness = 0.28;
+      metallic = 0.22;
+      roughness = 0.30;
     } else if (matId > 0.32) {
-      // Crinkled Gold Kapton MLI Foil!
-      vec3 kN = texture(uKaptonNormal, vUv * 2.2 + vWorldPos.xz * 0.15).xyz * 2.0 - 1.0;
-      N = normalize(T * kN.x * 0.95 + B * kN.y * 0.95 + N);
+      // Crinkled Gold Kapton MLI Foil (strictly object-space triplanar-like coords so texture NEVER swims!)
+      vec2 kapUv = vUv * 2.0 + vec2(vLocalPos.x * 0.65 + vLocalPos.y * 0.45, vLocalPos.z * 0.65 - vLocalPos.y * 0.35);
+      vec3 kN = texture(uKaptonNormal, kapUv).xyz * 2.0 - 1.0;
+      N = normalize(T * kN.x * 0.92 + B * kN.y * 0.92 + N);
       albedo = vec3(1.0, 0.76, 0.24) * vCol.rgb;
       metallic = 0.95;
-      roughness = 0.23;
-    } else if (matId > 0.12) {
+      roughness = 0.24;
+    } else if (matId > 0.16) {
       // Brushed aerospace titanium / aluminum
-      metallic = 0.86;
-      roughness = 0.28;
+      metallic = 0.88;
+      roughness = 0.26;
+    } else if (matId > 0.05) {
+      // Metallic Clearcoat Car Paint (Tesla Roadster Crimson / Metallic!)
+      metallic = 0.42;
+      roughness = 0.24;
+      clearcoat = 1.0;
     } else {
       // White ceramic / painted aerospace shell
       metallic = 0.06;
-      roughness = 0.42;
+      roughness = 0.40;
     }
 
     vec3 F0 = mix(vec3(0.04), albedo, metallic);
@@ -382,6 +401,13 @@ window.LunarSim = window.LunarSim || {};
     vec3 F = fresnelSchlick(hdv, F0);
 
     vec3 spec = (D * G * F) / (4.0 * ndv * ndl + 0.001);
+    // Optional glossy clearcoat specular lobe for Roadster paint & glass canopies
+    if (clearcoat > 0.01) {
+      float ccD = distributionGGX(ndh, 0.07);
+      float ccG = geometrySchlick(ndv, 0.07) * geometrySchlick(ndl, 0.07);
+      vec3 ccF = fresnelSchlick(hdv, vec3(0.055));
+      spec += clearcoat * (ccD * ccG * ccF) / (4.0 * ndv * ndl + 0.001);
+    }
     vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
 
     float shadow = sampleShadow(vLightPos);
@@ -389,7 +415,6 @@ window.LunarSim = window.LunarSim || {};
     vec3 Lo = (kD * albedo / PI + spec) * sunRad * ndl * shadow;
 
     // ---- Physically plausible Lunar Environment IBL Approximation ----
-    // Lower hemisphere reflects bright sunlit gray lunar regolith; upper hemisphere is black space + Earth!
     vec3 R = reflect(-V, N);
     float sunElev = clamp(uSunDir.y * 2.2, 0.08, 1.0);
     float groundMask = smoothstep(0.25, -0.35, R.y);
@@ -397,12 +422,11 @@ window.LunarSim = window.LunarSim || {};
     vec3 lunarBounce = vec3(0.24, 0.235, 0.225) * sunElev;
     vec3 earthFill = vec3(0.03, 0.048, 0.085) * (max(dot(N, normalize(uEarthDir)), 0.0) * 0.65 + 0.35);
 
-    // Specular environment reflection (bright metallic Kapton & titanium catch lunar ground + Earth glint!)
-    vec3 Fenv = fresnelSchlick(ndv, F0);
-    vec3 envSpec = mix(vec3(0.015, 0.02, 0.03), lunarBounce * 1.4, groundMask) * (1.0 - roughness * 0.65);
-    // Earth reflection highlight on metals
-    float earthRefl = pow(max(dot(R, normalize(uEarthDir)), 0.0), mix(48.0, 6.0, roughness));
-    envSpec += vec3(0.28, 0.48, 0.85) * earthRefl * (1.0 - roughness * 0.5);
+    vec3 Fenv = fresnelSchlick(ndv, clearcoat > 0.5 ? max(F0, vec3(0.07)) : F0);
+    float effRough = clearcoat > 0.5 ? min(roughness, 0.14) : roughness;
+    vec3 envSpec = mix(vec3(0.015, 0.02, 0.03), lunarBounce * 1.45, groundMask) * (1.0 - effRough * 0.65);
+    float earthRefl = pow(max(dot(R, normalize(uEarthDir)), 0.0), mix(56.0, 6.0, effRough));
+    envSpec += vec3(0.32, 0.52, 0.92) * earthRefl * (1.0 - effRough * 0.45);
 
     vec3 ambient = kD * albedo * (lunarBounce * groundDiff * 0.65 + earthFill) + Fenv * envSpec;
     vec3 color = Lo + ambient + emissive;
@@ -618,21 +642,22 @@ window.LunarSim = window.LunarSim || {};
       shadow = texture(uShadowMap, vec3(proj.xy, proj.z - 0.0012));
     }
 
-    // Henyey-Greenstein phase function: backlit lunar regolith catches a luminous silver-gray scatter!
+    // Henyey-Greenstein phase function: subtle mineral edge scatter without washing out dark basalt dust!
     float cosTheta = dot(-V, L);
-    float g = kind > 0.5 ? 0.32 : 0.56;
+    float g = kind > 0.5 ? 0.28 : 0.44;
     float phase = (1.0 - g * g) / (4.0 * 3.14159 * pow(1.0 + g * g - 2.0 * g * cosTheta, 1.5));
-    float scatter = 0.45 + clamp(phase * 1.35, 0.0, 1.75);
+    float scatter = 0.52 + clamp(phase * 0.85, 0.0, 1.05);
 
-    // Subtle internal 3D puff shading using sprite pseudo-normal
+    // Internal 3D granular shading using sprite pseudo-normal
     vec2 pN = sp.xy * 2.0 - 1.0;
-    float puffLight = clamp(0.62 + 0.38 * sp.z + 0.14 * pN.y, 0.30, 1.15);
+    float puffLight = clamp(0.56 + 0.44 * sp.z + 0.14 * pN.y, 0.24, 1.05);
 
-    vec3 dustBase = vec3(0.42, 0.415, 0.40) * vMeta.y;
-    vec3 lit = dustBase * puffLight * scatter * (shadow * 1.55 + 0.03);
+    // Authentic dark charcoal-basalt airborne lunar regolith dust (distinctly darker & persistent!)
+    vec3 dustBase = vec3(0.19, 0.185, 0.178) * vMeta.y;
+    vec3 lit = dustBase * puffLight * scatter * (shadow * 1.38 + 0.03);
 
-    // Coarse grains are crisper and more opaque; fine veil is delicate & wispy
-    float finalAlpha = kind > 0.5 ? clamp(alpha * 1.35, 0.0, 0.92) : clamp(alpha * 0.42, 0.0, 0.56);
+    // Higher opacity so dark airborne plumes remain vividly visible all the way down to impact
+    float finalAlpha = kind > 0.5 ? clamp(alpha * 1.55, 0.0, 0.96) : clamp(alpha * 0.72, 0.0, 0.80);
     fragColor = vec4(lit, finalAlpha);
   }`;
 

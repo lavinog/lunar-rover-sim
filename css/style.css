@@ -1,4 +1,4 @@
-/* SELENE-IV Photorealistic Lunar Rover Simulator - Artemis Telemetry HUD */
+/* SELENE-IV Photorealistic Lunar Rover Simulator - Artemis Telemetry HUD & Satellite Map */
 * {
   box-sizing: border-box;
   margin: 0;
@@ -29,11 +29,12 @@ html, body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  padding: 18px 22px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   transition: opacity 0.25s ease;
+  z-index: 10;
 }
 #hud.hud-hidden {
   opacity: 0;
@@ -43,17 +44,24 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
 .panel {
-  background: rgba(8, 12, 18, 0.56);
+  background: rgba(8, 12, 18, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border-radius: 6px;
-  padding: 10px 14px;
+  padding: 9px 13px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.left-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .mission-badge {
@@ -64,7 +72,7 @@ html, body {
 .mission-title {
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 2.2px;
+  letter-spacing: 2px;
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -79,56 +87,93 @@ html, body {
 }
 .mission-sub {
   font-size: 10px;
-  letter-spacing: 1.4px;
+  letter-spacing: 1.3px;
   color: rgba(210, 224, 240, 0.72);
+}
+
+/* Vehicle Selector Bar */
+.vehicle-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.veh-btn {
+  background: rgba(12, 18, 28, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(220, 232, 245, 0.80);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.veh-btn:hover {
+  background: rgba(28, 42, 62, 0.85);
+  border-color: rgba(56, 232, 255, 0.55);
+  color: #fff;
+}
+.veh-btn.active {
+  background: rgba(16, 48, 66, 0.88);
+  border-color: #38e8ff;
+  color: #74f3ff;
+  box-shadow: 0 0 12px rgba(56, 232, 255, 0.22);
 }
 
 .top-controls {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .hud-btn {
-  background: rgba(14, 20, 30, 0.72);
+  background: rgba(14, 20, 30, 0.74);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: rgba(232, 238, 245, 0.88);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 1.2px;
-  padding: 6px 10px;
+  letter-spacing: 1.1px;
+  padding: 6px 9px;
   border-radius: 4px;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .hud-btn:hover {
-  background: rgba(34, 48, 68, 0.85);
+  background: rgba(34, 48, 68, 0.86);
   border-color: rgba(56, 232, 255, 0.6);
   color: #fff;
 }
 .hud-btn.active {
-  border-color: rgba(56, 232, 255, 0.75);
+  border-color: rgba(56, 232, 255, 0.78);
   color: #66f0ff;
 }
 
 .sun-control {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-size: 10px;
-  letter-spacing: 1px;
-  color: rgba(220, 230, 242, 0.82);
-  padding: 4px 10px;
-  background: rgba(14, 20, 30, 0.72);
+  letter-spacing: 0.9px;
+  color: rgba(220, 230, 242, 0.84);
+  padding: 4px 9px;
+  background: rgba(14, 20, 30, 0.74);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 4px;
 }
 .sun-control input[type="range"] {
-  width: 72px;
+  width: 64px;
   accent-color: #f6b94c;
   cursor: pointer;
+}
+.sun-control span:last-child {
+  min-width: 28px;
+  text-align: right;
+  font-family: ui-monospace, monospace;
 }
 
 /* Center Airborne Telemetry & Jump Touchdown Banner */
@@ -206,7 +251,7 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 16px;
+  gap: 14px;
 }
 
 .controls-help {
@@ -229,12 +274,11 @@ html, body {
 .telemetry-cluster {
   display: flex;
   align-items: flex-end;
-  gap: 12px;
+  gap: 10px;
 }
 
-/* Speed & Overdrive Panel */
 .speed-panel {
-  min-width: 195px;
+  min-width: 192px;
 }
 .speed-row {
   display: flex;
@@ -267,7 +311,7 @@ html, body {
 }
 .boost-label {
   font-size: 9px;
-  letter-spacing: 1.6px;
+  letter-spacing: 1.5px;
   color: rgba(200, 214, 230, 0.65);
   margin-bottom: 4px;
   display: flex;
@@ -290,16 +334,15 @@ html, body {
   box-shadow: 0 0 10px #ffaa2b;
 }
 
-/* Artificial Horizon & 4-Wheel Suspension Monitor */
 .attitude-panel {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .horizon-box {
-  width: 62px;
-  height: 62px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.24);
   background: radial-gradient(circle, rgba(24, 34, 48, 0.7), rgba(6, 10, 16, 0.9));
@@ -333,20 +376,27 @@ html, body {
   font-weight: 600;
 }
 
+/* Dynamic 4-Wheel & 6-Wheel Contact Grid */
 .wheel-grid {
   display: grid;
-  grid-template-columns: repeat(2, 16px);
-  gap: 6px 14px;
+  grid-template-columns: repeat(2, 15px);
+  gap: 6px 12px;
   padding: 2px 4px;
 }
+.wheel-grid.six-wheel {
+  gap: 3px 12px;
+}
 .wheel-ind {
-  width: 16px;
-  height: 24px;
+  width: 15px;
+  height: 22px;
   border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: rgba(255, 255, 255, 0.05);
   position: relative;
   overflow: hidden;
+}
+.wheel-grid.six-wheel .wheel-ind {
+  height: 16px;
 }
 .wheel-ind::after {
   content: '';
@@ -374,7 +424,105 @@ html, body {
   font-weight: 600;
 }
 
-@media (max-width: 720px) {
+/* =========================================================================
+   Interactive LRO Orbital Satellite Map Overlay
+   ========================================================================= */
+#mapOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 6, 10, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 40;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+#mapOverlay.open {
+  display: flex;
+}
+
+.map-modal {
+  width: min(1080px, 94vw);
+  height: min(720px, 88vh);
+  background: rgba(8, 12, 18, 0.94);
+  border: 1px solid rgba(56, 232, 255, 0.35);
+  border-radius: 8px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.map-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(12, 18, 28, 0.9);
+  gap: 12px;
+}
+.map-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #66f0ff;
+}
+.map-sub {
+  font-size: 10px;
+  color: rgba(205, 220, 238, 0.72);
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+.map-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-body {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: #06080c;
+}
+#mapCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+#mapCanvas.dragging {
+  cursor: grabbing;
+}
+
+.map-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 15, 24, 0.92);
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: rgba(210, 226, 242, 0.84);
+}
+.map-scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.map-scale-bar {
+  width: 90px;
+  height: 4px;
+  border-left: 2px solid #38e8ff;
+  border-right: 2px solid #38e8ff;
+  border-bottom: 2px solid #38e8ff;
+}
+
+@media (max-width: 760px) {
   .controls-help {
     display: none;
   }

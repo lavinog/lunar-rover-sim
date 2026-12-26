@@ -23,11 +23,12 @@
           </div>
         </div>
 
-        <div class="vehicle-bar" title="Switch Vehicle (1–4 or V)">
+        <div class="vehicle-bar" title="Switch Vehicle (1–5 or V)">
           <button id="vehBtn0" class="veh-btn active">[1] SELENE-IV 4×4</button>
           <button id="vehBtn1" class="veh-btn">[2] TITAN-6 6×6</button>
           <button id="vehBtn2" class="veh-btn">[3] TESLA ROADSTER</button>
           <button id="vehBtn3" class="veh-btn">[4] TITAN-6 + TRAILER</button>
+          <button id="vehBtn4" class="veh-btn">[5] APOLLO LRV</button>
         </div>
       </div>
 
@@ -42,6 +43,7 @@
           <input id="sunAzSlider" type="range" min="-180" max="180" step="1" value="-38">
           <span id="sunAzVal">-38°</span>
         </div>
+        <button id="btnSunAuto" class="hud-btn active" title="Toggle Animated Solar Cycle">SUN: MOVING</button>
         <button id="btnMap" class="hud-btn" title="Orbital Satellite Map (Tab / N)">SAT MAP</button>
         <button id="btnCam" class="hud-btn" title="Switch Camera (C)">CAM: <span id="camMode">CHASE</span></button>
         <button id="btnLights" class="hud-btn active" title="Toggle LED Headlights (L)">LIGHTS</button>
@@ -66,9 +68,9 @@
     <!-- Bottom Row -->
     <div class="hud-bottom">
       <div class="panel controls-help">
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive &amp; Mid-Air RCS &nbsp;&bull;&nbsp; <kbd>SHIFT</kbd> Boost &nbsp;&bull;&nbsp; <kbd>SPACE</kbd> Drift</div>
-        <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> Vehicles &nbsp;&bull;&nbsp; <kbd>TAB</kbd> Satellite Map &nbsp;&bull;&nbsp; <kbd>[</kbd><kbd>]</kbd> / <kbd>;</kbd><kbd>'</kbd> Sun Angle</div>
-        <div><kbd>C</kbd> Camera &nbsp;&bull;&nbsp; <kbd>L</kbd> Lights &nbsp;&bull;&nbsp; <kbd>R</kbd> Upright &nbsp;&bull;&nbsp; <kbd>H</kbd> HUD &nbsp;&bull;&nbsp; Drag: Orbit</div>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive / RCS Fwd-Turn &nbsp;&bull;&nbsp; <kbd>Q</kbd><kbd>E</kbd> Roll &nbsp;&bull;&nbsp; <kbd>I</kbd><kbd>K</kbd> Pitch &nbsp;&bull;&nbsp; <kbd>U</kbd><kbd>J</kbd> Vert Thrust</div>
+        <div><kbd>SHIFT</kbd> Boost &nbsp;&bull;&nbsp; <kbd>SPACE</kbd> Drift &nbsp;&bull;&nbsp; <kbd>1</kbd>–<kbd>5</kbd> Vehicles &nbsp;&bull;&nbsp; <kbd>TAB</kbd> Satellite Map</div>
+        <div><kbd>C</kbd> Camera &nbsp;&bull;&nbsp; <kbd>L</kbd> Lights &nbsp;&bull;&nbsp; <kbd>R</kbd> Upright &nbsp;&bull;&nbsp; <kbd>H</kbd> HUD &nbsp;&bull;&nbsp; <kbd>[</kbd><kbd>]</kbd> / <kbd>;</kbd><kbd>'</kbd> Sun</div>
       </div>
 
       <div class="telemetry-cluster">

@@ -29,9 +29,12 @@ window.LunarSim = window.LunarSim || {};
       this.lastFrame = performance.now();
       this.fpsSmoothed = 60;
 
-      // Wide-range Sun angle controls (1° horizon sunrise to 89° zenith, full 360° azimuth!)
+      // Wide-range Sun angle controls (1° horizon sunrise to 89° zenith, full 360° azimuth + live solar cycle!)
       this.sunElevationDeg = 16.5;
       this.sunAzimuthDeg = -38.0;
+      this.sunAuto = true;
+      // Phase matches initial 16.5° elevation: 35.5 - 30.5 * cos(phase) = 16.5 => phase ~ 0.898 rad
+      this.sunElPhase = Math.acos((35.5 - this.sunElevationDeg) / 30.5);
       this.sunDir = Vec3.create();
       this.earthDir = Vec3.norm(Vec3.create(), Vec3.create(0.14, 0.24, -0.96));
       this.updateSunVector();
@@ -110,6 +113,7 @@ window.LunarSim = window.LunarSim || {};
       this.tireTex = NS.Textures.generateTireTextures(gl);
       this.earthTex = NS.Textures.generateEarthTexture(gl);
       this.dustSpriteTex = NS.Textures.generateDustSprite(gl);
+      this.wearTex = NS.Textures.generateWearTexture(gl);
 
       this.shadowFBO = NS.GL.createShadowFBO(gl, 2048);
       this.emptyVAO = gl.createVertexArray();
@@ -235,6 +239,8 @@ window.LunarSim = window.LunarSim || {};
         this.selectVehicle(2);
       } else if (code === 'Digit4') {
         this.selectVehicle(3);
+      } else if (code === 'Digit5') {
+        this.selectVehicle(4);
       } else if (code === 'KeyV') {
         this.selectVehicle(this.activeVehicleIdx + 1);
       } else if (code === 'KeyC') {
@@ -255,10 +261,12 @@ window.LunarSim = window.LunarSim || {};
         this._syncToggles();
       } else if (code === 'BracketLeft') {
         this.sunElevationDeg = clamp(this.sunElevationDeg - 4.0, 1.0, 89.0);
+        this._syncElPhaseFromDeg();
         this.updateSunVector();
         this._syncSunUI();
       } else if (code === 'BracketRight') {
         this.sunElevationDeg = clamp(this.sunElevationDeg + 4.0, 1.0, 89.0);
+        this._syncElPhaseFromDeg();
         this.updateSunVector();
         this._syncSunUI();
       } else if (code === 'Semicolon') {
@@ -297,6 +305,7 @@ window.LunarSim = window.LunarSim || {};
         sunVal: document.getElementById('sunVal'),
         sunAzSlider: document.getElementById('sunAzSlider'),
         sunAzVal: document.getElementById('sunAzVal'),
+        btnSunAuto: document.getElementById('btnSunAuto'),
         btnMap: document.getElementById('btnMap'),
         btnCam: document.getElementById('btnCam'),
         btnLights: document.getElementById('btnLights'),
@@ -308,12 +317,14 @@ window.LunarSim = window.LunarSim || {};
           document.getElementById('vehBtn1'),
           document.getElementById('vehBtn2'),
           document.getElementById('vehBtn3'),
+          document.getElementById('vehBtn4'),
         ],
         wheels: [],
       };
 
       this.ui.sunSlider.addEventListener('input', (e) => {
         this.sunElevationDeg = parseFloat(e.target.value);
+        this._syncElPhaseFromDeg();
         this.updateSunVector();
         this._syncSunUI();
       });
@@ -321,6 +332,10 @@ window.LunarSim = window.LunarSim || {};
         this.sunAzimuthDeg = parseFloat(e.target.value);
         this.updateSunVector();
         this._syncSunUI();
+      });
+      this.ui.btnSunAuto.addEventListener('click', () => {
+        this.sunAuto = !this.sunAuto;
+        this._syncSunAutoUI();
       });
 
       this.ui.btnMap.addEventListener('click', () => {
@@ -360,6 +375,18 @@ window.LunarSim = window.LunarSim || {};
       this._syncCameraBadge();
       this._syncToggles();
       this._syncSunUI();
+      this._syncSunAutoUI();
+    }
+
+    _syncElPhaseFromDeg() {
+      const c = clamp((35.5 - this.sunElevationDeg) / 30.5, -1, 1);
+      this.sunElPhase = Math.acos(c);
+    }
+
+    _syncSunAutoUI() {
+      if (!this.ui || !this.ui.btnSunAuto) return;
+      this.ui.btnSunAuto.classList.toggle('active', this.sunAuto);
+      this.ui.btnSunAuto.textContent = this.sunAuto ? 'SUN: MOVING' : 'SUN: PAUSED';
     }
 
     _rebuildWheelIndicators() {
@@ -384,7 +411,9 @@ window.LunarSim = window.LunarSim || {};
         ? '6WD + 4W TRAILER'
         : (v.id === 'titan6'
           ? '6WD HAB DRIVE'
-          : (v.id === 'roadster' ? 'TRI-MOTOR PLAID EV' : '4WD HUB DRIVE'));
+          : (v.id === 'roadster'
+            ? 'TRI-MOTOR PLAID EV'
+            : (v.id === 'apollo_lrv' ? '4WD APOLLO DELCO' : '4WD HUB DRIVE')));
       this.ui.vehicleBtns.forEach((b, i) => b.classList.toggle('active', i === this.activeVehicleIdx));
     }
 
@@ -409,14 +438,17 @@ window.LunarSim = window.LunarSim || {};
 
     _readInput() {
       if (this.satMap && this.satMap.open) {
-        return { throttle: 0, steer: 0, boost: false, handbrake: false, brake: 0 };
+        return { throttle: 0, steer: 0, roll: 0, pitch: 0, vert: 0, boost: false, handbrake: false, brake: 0 };
       }
       const k = this.keys;
       const throttle = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-      const steer = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
-      const boost = !!(k.ShiftLeft || k.ShiftRight);
+      const steer    = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+      const roll     = (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0); // Q = roll left, E = roll right
+      const pitch    = (k.KeyI ? 1 : 0) - (k.KeyK ? 1 : 0); // I = pitch forward (nose down), K = pitch back (nose up)
+      const vert     = (k.KeyU ? 1 : 0) - (k.KeyJ ? 1 : 0); // U = vertical thrust up, J = vertical thrust down
+      const boost    = !!(k.ShiftLeft || k.ShiftRight);
       const handbrake = !!k.Space;
-      return { throttle, steer, boost, handbrake, brake: throttle < 0 ? 1 : 0 };
+      return { throttle, steer, roll, pitch, vert, boost, handbrake, brake: throttle < 0 ? 1 : 0 };
     }
 
     _updateCamera(dt) {
@@ -691,7 +723,7 @@ window.LunarSim = window.LunarSim || {};
 
       gl.uniformMatrix4fv(shShadow.u.uModel, false, this.identityMat);
       for (const ch of this.terrain.chunks.values()) {
-        if (ch.res === 48) ch.mesh.draw();
+        if (ch.castShadow) ch.mesh.draw();
       }
       const rPos = this.rover.pos;
       for (let i = 0; i < this.terrain.activeRocks.length; i++) {
@@ -829,6 +861,9 @@ window.LunarSim = window.LunarSim || {};
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.shadowFBO.depthTex);
       gl.uniform1i(shPbr.u.uShadowMap, 3);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, this.wearTex);
+      gl.uniform1i(shPbr.u.uWearTex, 4);
 
       this._drawRover(shPbr, false);
 
@@ -927,12 +962,17 @@ window.LunarSim = window.LunarSim || {};
         : '—';
 
       const j = r.jump;
-      if (j.airborne && j.airTime > 0.25) {
+      if (r.rcsFiring || (j.airborne && j.airTime > 0.25)) {
         this.ui.airLive.classList.add('visible');
-        this.ui.airTimeLive.textContent = `${j.airTime.toFixed(2)}s`;
-        this.ui.airAltLive.textContent = `${j.peakAlt.toFixed(1)}m`;
+        this.ui.airTimeLive.textContent = j.airborne ? `${j.airTime.toFixed(2)}s` : 'RCS';
+        this.ui.airAltLive.textContent = `${r.altitude.toFixed(1)}m`;
       } else {
         this.ui.airLive.classList.remove('visible');
+      }
+
+      // Sync moving sun sliders live
+      if (this.sunAuto) {
+        this._syncSunUI();
       }
 
       if (j.bannerTimer > 0) {
@@ -950,6 +990,15 @@ window.LunarSim = window.LunarSim || {};
       const dt = clamp(rawDt, 0.001, 0.05);
       this.time += dt;
       this.fpsSmoothed = lerp(this.fpsSmoothed, 1.0 / Math.max(rawDt, 0.001), 0.08);
+
+      // Animate Sun position smoothly over time across the lunar sky (shifts shadows & Earth phase live!)
+      if (this.sunAuto) {
+        this.sunAzimuthDeg += dt * 2.2;
+        if (this.sunAzimuthDeg > 180) this.sunAzimuthDeg -= 360;
+        this.sunElPhase += dt * 0.032;
+        this.sunElevationDeg = 35.5 - 30.5 * Math.cos(this.sunElPhase);
+        this.updateSunVector();
+      }
 
       const input = this._readInput();
       this.terrain.update(this.rover.pos[0], this.rover.pos[2]);

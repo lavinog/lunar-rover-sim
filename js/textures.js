@@ -313,6 +313,92 @@ window.LunarSim = window.LunarSim || {};
     return createTexture2D(gl, size, size, data, { wrap: gl.CLAMP_TO_EDGE });
   }
 
+  // 6. Aerospace Surface Imperfections Texture (Scratches, Micro-Scuffs, Grime Roughness & Regolith Dust)
+  // R = crisp scratches & paint chips, G = smudge/patina roughness variation, B = brushed micro-grain, A = regolith dust
+  function generateWearTexture(gl) {
+    const size = 512;
+    const rng = mulberry32(77315);
+
+    // Draw crisp tileable directional scratches & lunar rock-chip scuffs onto an offscreen canvas
+    const scCanvas = document.createElement('canvas');
+    scCanvas.width = size;
+    scCanvas.height = size;
+    const ctx = scCanvas.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, size, size);
+
+    const drawWrappedStroke = (x0, y0, cx, cy, x1, y1, width, alpha) => {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const dx = ox * size, dy = oy * size;
+          if (Math.max(x0, cx, x1) + dx < -20 || Math.min(x0, cx, x1) + dx > size + 20) continue;
+          if (Math.max(y0, cy, y1) + dy < -20 || Math.min(y0, cy, y1) + dy > size + 20) continue;
+          ctx.beginPath();
+          ctx.moveTo(x0 + dx, y0 + dy);
+          ctx.quadraticCurveTo(cx + dx, cy + dy, x1 + dx, y1 + dy);
+          ctx.stroke();
+        }
+      }
+    };
+
+    // 55 tasteful varied hairline scratches (occasional lunar grit scuffs, never overcrowded!)
+    for (let i = 0; i < 55; i++) {
+      const x0 = rng() * size;
+      const y0 = rng() * size;
+      const len = 8 + Math.pow(rng(), 2.0) * 58;
+      const ang = rng() * Math.PI * 2;
+      const bend = (rng() - 0.5) * len * 0.24;
+      const x1 = x0 + Math.cos(ang) * len;
+      const y1 = y0 + Math.sin(ang) * len;
+      const cx = (x0 + x1) * 0.5 - Math.sin(ang) * bend;
+      const cy = (y0 + y1) * 0.5 + Math.cos(ang) * bend;
+      const w = 0.45 + Math.pow(rng(), 2.4) * 1.1;
+      const a = 0.22 + rng() * 0.62;
+      drawWrappedStroke(x0, y0, cx, cy, x1, y1, w, a);
+    }
+
+    // 45 tiny lunar gravel paint-chip nicks & edge dings
+    for (let i = 0; i < 45; i++) {
+      const px = rng() * size;
+      const py = rng() * size;
+      const r = 0.6 + rng() * 1.7;
+      const a = 0.22 + rng() * 0.55;
+      ctx.fillStyle = `rgba(255, 255, 255, ${a})`;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const x = px + ox * size, y = py + oy * size;
+          if (x < -4 || x > size + 4 || y < -4 || y > size + 4) continue;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    const scPixels = ctx.getImageData(0, 0, size, size).data;
+    const out = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const idx = (y * size + x) * 4;
+        const scratch = scPixels[idx] / 255;
+        const smudge = clamp(0.5 + tileableFbm2D(u * 6, v * 6, 6, 4, 2, 0.52) * 0.85, 0, 1);
+        const brush = clamp(0.5 + tileableFbm2D(u * 4, v * 36, 4, 3, 2, 0.5) * 0.75, 0, 1);
+        const dust = clamp(0.45 + tileableFbm2D(u * 10 + 4.3, v * 10 + 1.9, 10, 4, 2, 0.54) * 0.95, 0, 1);
+
+        out[idx]     = Math.round(clamp(scratch, 0, 1) * 255);
+        out[idx + 1] = Math.round(smudge * 255);
+        out[idx + 2] = Math.round(brush * 255);
+        out[idx + 3] = Math.round(dust * 255);
+      }
+    }
+    return createTexture2D(gl, size, size, out);
+  }
+
   NS.Textures = {
     createTexture2D,
     generateRegolithTextures,
@@ -320,5 +406,6 @@ window.LunarSim = window.LunarSim || {};
     generateTireTextures,
     generateEarthTexture,
     generateDustSprite,
+    generateWearTexture,
   };
 })(window.LunarSim);

@@ -381,10 +381,10 @@ window.LunarSim = window.LunarSim || {};
       this.activeRocks = [];
       this.initialized = false;
 
-      // Reusable scratch arrays for fast zero-GC chunk building
-      this._hBuf = new Float32Array(80 * 80);
-      this._nBuf = new Float32Array(80 * 80 * 3);
-      this._bBuf = new Float32Array(80 * 80);
+      // Reusable scratch arrays for fast zero-GC chunk & horizon building
+      this._hBuf = new Float32Array(128 * 128);
+      this._nBuf = new Float32Array(128 * 128 * 3);
+      this._bBuf = new Float32Array(128 * 128);
 
       // Persistent dynamic tire tracks canvas (toroidal world-space mapping)
       this.trackTexSize = 512;
@@ -540,9 +540,10 @@ window.LunarSim = window.LunarSim || {};
 
     rebuildHorizon(centerX, centerZ) {
       if (this.horizonMesh) this.horizonMesh.destroy();
-      const span = 2800;
-      const res = 76;
-      const step = span / res;
+      // World-grid-locked exact step = 24.0m (96m chunk shift = exactly 4 steps -> ZERO vertex popping or mountain wiggle!)
+      const res = 120;
+      const step = 24.0;
+      const span = res * step; // 2880m x 2880m
       const cols = res + 1;
       const total = cols * cols;
       const ox = centerX - span * 0.5;
@@ -566,9 +567,9 @@ window.LunarSim = window.LunarSim || {};
         for (let i = 0; i < cols; i++) {
           const wx = ox + i * step;
           const idx = j * cols + i;
-          const dx = Math.abs(wx - centerX);
-          const dz = Math.abs(wz - centerZ);
-          const innerSink = (dx < 210 && dz < 210) ? -14.0 : -0.6;
+          const maxD = Math.max(Math.abs(wx - centerX), Math.abs(wz - centerZ));
+          // Smooth gradual recess hidden cleanly underneath the 7x7 detailed chunks (out to 336m) -> ZERO abrupt cliff seams!
+          const innerSink = -5.5 * (1.0 - smoothstep(276.0, 330.0, maxD)) - 0.18;
           const d2 = (wx - centerX) * (wx - centerX) + (wz - centerZ) * (wz - centerZ);
           const curveDrop = -d2 / 65000.0;
           const bright = this._bBuf[idx];
@@ -607,29 +608,53 @@ window.LunarSim = window.LunarSim || {};
       const needed = new Set();
       const missing = [];
 
-      for (let dz = -2; dz <= 2; dz++) {
-        for (let dx = -2; dx <= 2; dx++) {
+      // Seamless 7x7 chunk grid:
+      //  - Inner 5x5 (all chunks within ±240m): uniform high-res (res=40 -> 2.4m spacing) => ZERO mid-range LOD popping!
+      //  - Outer 7x7 ring (240m..336m): smooth res=24 (4.0m spacing) => sub-pixel transition at 240m!
+      //  - Keyed by (gx, gz) so upgrades replace cleanly in place with zero 1-frame holes or Z-fighting!
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let dx = -3; dx <= 3; dx++) {
           const gx = cx + dx;
           const gz = cz + dz;
-          const res = (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) ? 48 : 24;
-          const key = `${gx},${gz},${res}`;
+          const maxRing = Math.max(Math.abs(dx), Math.abs(dz));
+          const targetRes = maxRing <= 2 ? 40 : 24;
+          const nearRocks = maxRing <= 1;
+          const key = `${gx},${gz}`;
           needed.add(key);
-          if (!this.chunks.has(key)) {
-            missing.push({ gx, gz, res, key, dist2: dx * dx + dz * dz, near: Math.abs(dx) <= 1 && Math.abs(dz) <= 1 });
+
+          const existing = this.chunks.get(key);
+          if (!existing) {
+            missing.push({ gx, gz, res: targetRes, key, dist2: dx * dx + dz * dz, nearRocks, castShadow: nearRocks });
+          } else {
+            existing.castShadow = nearRocks;
+            if (nearRocks && existing.rocks.length === 0 && !existing.rocksBuilt) {
+              existing.rocks = this.buildChunkRocks(gx, gz);
+              existing.rocksBuilt = true;
+            }
+            if (existing.res !== targetRes) {
+              // Queue smooth in-place resolution refinement (existing mesh stays visible until replaced!)
+              missing.push({ gx, gz, res: targetRes, key, dist2: dx * dx + dz * dz + 0.5, nearRocks, castShadow: nearRocks, upgrade: true });
+            }
           }
         }
       }
 
-      // Build all chunks on initial startup; during gameplay budget up to 2 nearest chunks/frame for zero frame hitches!
       if (missing.length > 0) {
         missing.sort((a, b) => a.dist2 - b.dist2);
         const budget = this.initialized ? 2 : missing.length;
         for (let i = 0; i < Math.min(budget, missing.length); i++) {
           const m = missing[i];
+          const prev = this.chunks.get(m.key);
+          const mesh = this.buildChunkGeometry(m.gx, m.gz, m.res);
+          const rocks = prev ? prev.rocks : (m.nearRocks ? this.buildChunkRocks(m.gx, m.gz) : []);
+          const rocksBuilt = prev ? prev.rocksBuilt : m.nearRocks;
+          if (prev) prev.mesh.destroy();
           this.chunks.set(m.key, {
             gx: m.gx, gz: m.gz, res: m.res,
-            mesh: this.buildChunkGeometry(m.gx, m.gz, m.res),
-            rocks: m.near ? this.buildChunkRocks(m.gx, m.gz) : [],
+            mesh,
+            rocks,
+            rocksBuilt,
+            castShadow: m.castShadow,
           });
         }
         this.initialized = true;
@@ -640,15 +665,16 @@ window.LunarSim = window.LunarSim || {};
         if (!needed.has(key)) {
           ch.mesh.destroy();
           this.chunks.delete(key);
-        } else if (ch.rocks.length > 0) {
+        } else if (ch.rocks.length > 0 && ch.castShadow) {
           for (let i = 0; i < ch.rocks.length; i++) this.activeRocks.push(ch.rocks[i]);
         }
       }
 
-      const hx = Math.round(roverX / 192) * 192;
-      const hz = Math.round(roverZ / 192) * 192;
-      if (hx !== this.horizonCenter[0] || hz !== this.horizonCenter[1]) {
-        this.rebuildHorizon(hx, hz);
+      // Snap distant horizon on exact 96m multiples (4 * 24m step) -> ZERO distant ridge popping or vertex swimming!
+      const snapX = Math.floor(roverX / 96) * 96;
+      const snapZ = Math.floor(roverZ / 96) * 96;
+      if (snapX !== this.horizonCenter[0] || snapZ !== this.horizonCenter[1]) {
+        this.rebuildHorizon(snapX, snapZ);
       }
 
       this.updateTrackWindow(roverX, roverZ);

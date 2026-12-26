@@ -291,6 +291,7 @@ window.LunarSim = window.LunarSim || {};
   uniform sampler2D uTireAlbedo;
   uniform sampler2D uTireNormal;
   uniform sampler2DShadow uShadowMap;
+  uniform sampler2D uWearTex;
 
   out vec4 fragColor;
 
@@ -414,6 +415,66 @@ window.LunarSim = window.LunarSim || {};
       // White ceramic / painted aerospace shell
       metallic = 0.06;
       roughness = 0.40;
+    }
+
+    // ---- Photorealistic Surface Imperfections: Subtle Scratches, Patina & Lower-Body Lunar Dust ----
+    // Strictly object-space locked (vLocalPos) so scratches NEVER swim while driving!
+    if (matId < 0.74) {
+      vec2 wearUvA = vec2(vLocalPos.x * 0.52 + vLocalPos.z * 0.44, vLocalPos.y * 0.68 - vLocalPos.z * 0.24);
+      vec2 wearUvB = vec2(vLocalPos.z * 0.38 - vLocalPos.y * 0.30, vLocalPos.x * 0.38 + vLocalPos.y * 0.35);
+      vec4 wA = texture(uWearTex, wearUvA);
+      vec4 wB = texture(uWearTex, wearUvB);
+
+      float smudge  = mix(wA.g, wB.g, 0.5);
+      // Modulate scratch presence by low-frequency wear patches so scuffs cluster naturally instead of uniformly!
+      float wearCluster = smoothstep(0.28, 0.72, wB.g);
+      float scratch = clamp(wA.r * (0.35 + 0.65 * wearCluster), 0.0, 1.0);
+      float grain   = wA.b;
+      float dustN   = mix(wA.a, wB.a, 0.5);
+
+      // Subtle screen-space micro-bump along scratch grooves so grazing sunlight catches scratch edges
+      vec3 dPdx = dFdx(vWorldPos);
+      vec3 dPdy = dFdy(vWorldPos);
+      float dSdx = dFdx(scratch);
+      float dSdy = dFdy(scratch);
+      vec3 surfGrad = cross(dPdy, N) * dSdx + cross(N, dPdx) * dSdy;
+      float areaSq = max(dot(cross(dPdx, dPdy), cross(dPdx, dPdy)), 1e-10);
+      vec3 scratchBump = surfGrad * inversesqrt(areaSq) * 0.011;
+      float bumpAmt = (matId > 0.62 && matId < 0.74) ? 0.08 : 1.0;
+      N = normalize(N - clamp(scratchBump * bumpAmt, vec3(-0.22), vec3(0.22)));
+
+      if (matId > 0.62) {
+        // Glass canopy: ultra-delicate barely-there dust micro-specks
+        roughness = clamp(roughness + scratch * 0.04 + (smudge - 0.5) * 0.025, 0.04, 0.24);
+        albedo = mix(albedo, vec3(0.32, 0.35, 0.38), scratch * 0.05);
+      } else if (matId > 0.32 && matId <= 0.48) {
+        // Gold Kapton MLI foil: subtle scuffing & patina in creases
+        roughness = clamp(roughness + (smudge - 0.5) * 0.10 + scratch * 0.12, 0.12, 0.60);
+        albedo *= (0.95 + 0.09 * smudge);
+      } else if (matId > 0.05 && matId <= 0.16) {
+        // Glossy Clearcoat Paint (Tesla Roadster): tasteful hairline micro-scratches & clearcoat swirl wear
+        clearcoat *= (1.0 - scratch * 0.65);
+        roughness = clamp(roughness + (smudge - 0.5) * 0.07 + scratch * 0.28, 0.08, 0.78);
+        albedo = mix(albedo * (0.95 + 0.08 * smudge), vec3(0.76, 0.74, 0.76), scratch * 0.28);
+        metallic = mix(metallic, 0.68, scratch * 0.35);
+      } else if (matId > 0.16 && matId <= 0.32) {
+        // Brushed Titanium / Aluminum: directional micro-grain + bright hairline metallic scratches
+        roughness = clamp(roughness + (smudge - 0.5) * 0.14 + (grain - 0.5) * 0.08 - scratch * 0.06, 0.10, 0.64);
+        albedo = mix(albedo * (0.93 + 0.12 * grain), vec3(0.95, 0.96, 0.98), scratch * 0.32);
+      } else {
+        // White ceramic / painted hulls & carbon panels: realistic mission scuffs, chipped flecks & patina
+        roughness = clamp(roughness + (smudge - 0.5) * 0.16 + scratch * 0.26, 0.16, 0.88);
+        vec3 chipCol = matId > 0.48 ? vec3(0.48, 0.50, 0.54) : vec3(0.38, 0.40, 0.44);
+        albedo = mix(albedo * (0.93 + 0.10 * smudge), chipCol, scratch * 0.34);
+        metallic = mix(metallic, 0.55, scratch * 0.30);
+      }
+
+      // Subtle powdery charcoal lunar regolith clinging to lower chassis panels & wheel wells!
+      float lowDust = smoothstep(0.50, -0.04, vLocalPos.y) * smoothstep(0.42, 0.84, dustN) * 0.32;
+      albedo = mix(albedo, vec3(0.24, 0.235, 0.228), lowDust);
+      roughness = mix(roughness, 0.92, lowDust);
+      metallic *= (1.0 - lowDust * 0.85);
+      clearcoat *= (1.0 - lowDust);
     }
 
     vec3 F0 = mix(vec3(0.04), albedo, metallic);

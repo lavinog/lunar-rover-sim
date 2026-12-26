@@ -27,6 +27,7 @@ window.LunarSim = window.LunarSim || {};
   // 0.82 = Woven titanium lunar chevron tire
   // 1.00 = Emissive LED / beacon
   const MAT_WHITE      = [0.92, 0.92, 0.90, 0.00];
+  const MAT_TAN        = [0.76, 0.72, 0.62, 0.00]; // Classic Apollo LRV nylon seat webbing & thermal cloth
   const MAT_ORANGE     = [0.90, 0.34, 0.10, 0.00];
   const MAT_ROADSTER   = [0.68, 0.04, 0.06, 0.10]; // Deep Midnight Cherry Metallic Clearcoat!
   const MAT_CALIPER    = [0.92, 0.10, 0.08, 0.10];
@@ -758,12 +759,174 @@ window.LunarSim = window.LunarSim || {};
     };
   }
 
+  // =========================================================================
+  // VEHICLE 5: APOLLO LRV (Authentic Apollo 15/16/17 Lunar Roving Vehicle "Moon Buggy"!)
+  // =========================================================================
+  function createApolloLRVVehicle(gl) {
+    const b = new GeometryBuilder();
+
+    // 1. Open Lightweight Tubular Aluminum Folded Chassis Floor & Perimeter Spaceframe
+    b.addGeom(makeBox(1.36, 0.06, 2.52), xform(0, 0.08, 0.02), MAT_TITAN); // Honeycomb aluminum deck
+    b.addGeom(makeBox(0.10, 0.14, 2.66), xform(-0.68, 0.10, 0.02), MAT_TITAN); // Left frame rail
+    b.addGeom(makeBox(0.10, 0.14, 2.66), xform( 0.68, 0.10, 0.02), MAT_TITAN); // Right frame rail
+    b.addGeom(makeBox(1.42, 0.10, 0.10), xform(0, 0.10, -1.32), MAT_TITAN); // Front bulkhead beam
+    b.addGeom(makeBox(1.42, 0.10, 0.10), xform(0, 0.10,  1.34), MAT_TITAN); // Rear bulkhead beam
+
+    // Detailed Exposed Apollo Tubular Underbelly (torsion bars, cross-trusses & gold battery floor pan!)
+    b.addGeom(makeBox(1.06, 0.05, 0.88), xform(0, 0.03, -0.82), MAT_GOLD); // Under-battery thermal foil
+    for (let z = -1.10; z <= 1.15; z += 0.45) {
+      b.addGeom(makeCylinder(0.026, 0.026, 1.38, 8), xform(0, 0.02, z, 0, 0, Math.PI * 0.5), MAT_CHROME);
+    }
+    b.addGeom(makeCylinder(0.022, 0.022, 2.40, 8), xform(-0.28, 0.01, 0.0, Math.PI * 0.5), MAT_DARK_MET);
+    b.addGeom(makeCylinder(0.022, 0.022, 2.40, 8), xform( 0.28, 0.01, 0.0, Math.PI * 0.5), MAT_DARK_MET);
+    // Front & rear suspension torsion-bar cross-tubes
+    b.addGeom(makeCylinder(0.048, 0.048, 1.62, 10), xform(0, 0.08, -1.14, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+    b.addGeom(makeCylinder(0.048, 0.048, 1.62, 10), xform(0, 0.08,  1.14, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+
+    // 2. Iconic Front Equipment Bay: Twin Gold-Kapton 36V Silver-Zinc Batteries + White Thermal Louvers
+    for (const bx of [-0.34, 0.34]) {
+      b.addGeom(makeBox(0.56, 0.38, 0.68), xform(bx, 0.30, -0.94), MAT_GOLD);
+      // Hinged white thermal dust-cover radiator lids on top
+      b.addGeom(makeBox(0.54, 0.04, 0.66), xform(bx, 0.51, -0.94, 0.06), MAT_WHITE);
+      for (let l = -0.22; l <= 0.22; l += 0.11) {
+        b.addGeom(makeBox(0.46, 0.02, 0.03), xform(bx, 0.54, -0.94 + l), MAT_TITAN);
+      }
+    }
+    // Front LCRU (Lunar Communications Relay Unit) & thermal mirror box on the very nose
+    b.addGeom(makeBox(0.52, 0.28, 0.34), xform(0.0, 0.26, -1.42), MAT_GOLD);
+    b.addGeom(makeBox(0.44, 0.03, 0.28), xform(0.0, 0.42, -1.42), MAT_CHROME);
+    // Slender aluminum front bumper frame & footrest pans
+    b.addGeom(makeCylinder(0.020, 0.020, 1.36, 8), xform(0, 0.16, -1.62, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    for (const fx of [-0.38, 0.38]) {
+      b.addGeom(makeBox(0.42, 0.03, 0.38), xform(fx, 0.14, -0.34, 0.12), MAT_TITAN); // Astronaut footrest pans
+    }
+
+    // 3. Iconic Front-Left Apollo Color TV Camera (GCTA) on Slender Pan-Tilt Mast
+    b.addGeom(makeCylinder(0.022, 0.026, 0.88, 8), xform(-0.56, 0.72, -1.26), MAT_TITAN);
+    b.addGeom(makeBox(0.16, 0.16, 0.34), xform(-0.56, 1.20, -1.26), MAT_WHITE);
+    b.addGeom(makeCylinder(0.055, 0.062, 0.14, 12), xform(-0.56, 1.20, -1.46, Math.PI * 0.5), MAT_CARBON);
+    b.addGeom(makeCylinder(0.045, 0.045, 0.04, 12), xform(-0.56, 1.20, -1.53, Math.PI * 0.5), MAT_GLASS);
+    b.addGeom(makeBox(0.18, 0.06, 0.14), xform(-0.56, 1.08, -1.26), MAT_GOLD); // Gimbal motor housing
+
+    // 4. Iconic Tall Front-Right Umbrella High-Gain Dish Mast (holds large gold umbrella dish tracking Earth!)
+    b.addGeom(makeCylinder(0.022, 0.028, 1.24, 8), xform(0.54, 0.90, -1.16), MAT_TITAN);
+    // Diagonal tripod mast braces
+    b.addGeom(makeCylinder(0.014, 0.014, 0.55, 6), xform(0.38, 0.56, -1.16, 0, 0, -0.58), MAT_TITAN);
+    b.addGeom(makeCylinder(0.014, 0.014, 0.55, 6), xform(0.54, 0.56, -0.96, 0.58, 0, 0), MAT_TITAN);
+
+    // 5. Authentic Apollo Folding Lawn-Chair Style Astronaut Seats & Center T-Handle Console!
+    for (const sx of [-0.40, 0.40]) {
+      // Seat pan & slightly reclined slatted back (classic tan/beige nylon & aluminum tubing)
+      b.addGeom(makeBox(0.46, 0.05, 0.44), xform(sx, 0.36, 0.22), MAT_TAN);
+      b.addGeom(makeBox(0.46, 0.58, 0.05), xform(sx, 0.66, 0.46, -0.22), MAT_TAN);
+      // Aluminum tubular seat frame rails & side armrests
+      for (const arm of [-0.24, 0.24]) {
+        b.addGeom(makeCylinder(0.015, 0.015, 0.30, 8), xform(sx + arm, 0.22, 0.04), MAT_TITAN);
+        b.addGeom(makeCylinder(0.015, 0.015, 0.30, 8), xform(sx + arm, 0.22, 0.42), MAT_TITAN);
+        b.addGeom(makeCylinder(0.015, 0.015, 0.44, 8), xform(sx + arm, 0.56, 0.24, Math.PI * 0.5), MAT_TITAN);
+        b.addGeom(makeCylinder(0.015, 0.015, 0.60, 8), xform(sx + arm, 0.66, 0.46, -0.22), MAT_TITAN);
+      }
+      // Curved top backrest bar
+      b.addGeom(makeCylinder(0.016, 0.016, 0.48, 8), xform(sx, 0.94, 0.53, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    }
+
+    // Center Control & Display Console on Pedestal + Iconic T-Handle Hand Controller!
+    b.addGeom(makeCylinder(0.028, 0.034, 0.58, 8), xform(0, 0.38, -0.18), MAT_TITAN);
+    b.addGeom(makeBox(0.28, 0.24, 0.16), xform(0, 0.72, -0.24, -0.45), MAT_DARK_MET);
+    b.addGeom(makeBox(0.22, 0.16, 0.02), xform(0, 0.75, -0.17, -0.45), MAT_CYAN); // Heading/speed gauges
+    // T-Handle Joystick Controller right between seats
+    b.addGeom(makeCylinder(0.016, 0.016, 0.22, 8), xform(0, 0.54, 0.10, 0.18), MAT_TITAN);
+    b.addGeom(makeCylinder(0.018, 0.018, 0.16, 8), xform(0, 0.65, 0.12, 0, 0, Math.PI * 0.5), MAT_CARBON);
+
+    // 6. Rear Lunar Geology Science Pallet, Tool Carrier & Low-Gain Helical Antenna
+    b.addGeom(makeBox(1.22, 0.06, 0.64), xform(0, 0.24, 1.04), MAT_TITAN);
+    // Gold-foil sample stowage boxes & silver core tubes / geology scoop rack
+    b.addGeom(makeBox(0.44, 0.34, 0.44), xform(-0.34, 0.44, 1.06), MAT_GOLD);
+    b.addGeom(makeBox(0.42, 0.32, 0.42), xform( 0.34, 0.42, 1.06), MAT_WHITE);
+    b.addGeom(makeBox(0.24, 0.16, 0.04), xform( 0.34, 0.46, 1.28), MAT_ORANGE); // Mission plate
+    // Vertical tubular tool rack frame & sample core tubes
+    b.addGeom(makeCylinder(0.018, 0.018, 0.72, 8), xform(-0.56, 0.56, 1.32), MAT_TITAN);
+    b.addGeom(makeCylinder(0.018, 0.018, 0.72, 8), xform( 0.56, 0.56, 1.32), MAT_TITAN);
+    b.addGeom(makeCylinder(0.018, 0.018, 1.14, 8), xform(0, 0.90, 1.32, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    for (let tx = -0.30; tx <= 0.30; tx += 0.15) {
+      b.addGeom(makeCylinder(0.016, 0.016, 0.64, 8), xform(tx, 0.68, 1.34, 0.12), MAT_CHROME);
+    }
+    // Tall Rear Low-Gain S-Band Mast & subtle amber strobe
+    b.addGeom(makeCylinder(0.016, 0.020, 1.38, 8), xform(-0.56, 1.18, 0.86), MAT_TITAN);
+    b.addGeom(makeCylinder(0.042, 0.042, 0.16, 10), xform(-0.56, 1.90, 0.86), MAT_WHITE);
+    b.addGeom(makeSphere(0.045, 8, 10), xform(0.56, 0.96, 1.32), MAT_AMBER);
+
+    // 7. Classic Thin White Curved Fiberglass Apollo Half-Fenders over all 4 wheels
+    const wMounts = [[-0.96, -1.14], [0.96, -1.14], [-0.96, 1.14], [0.96, 1.14]];
+    for (const [wx, wz] of wMounts) {
+      b.addGeom(makeBox(0.32, 0.025, 0.56), xform(wx, 0.44, wz), MAT_WHITE);
+      b.addGeom(makeBox(0.32, 0.025, 0.28), xform(wx, 0.36, wz + 0.36, -0.56), MAT_WHITE);
+      b.addGeom(makeBox(0.32, 0.025, 0.28), xform(wx, 0.36, wz - 0.36,  0.56), MAT_WHITE);
+      // Orange-accented Apollo dust-flap extension (nod to Apollo 17!)
+      b.addGeom(makeBox(0.30, 0.02, 0.14), xform(wx, 0.26, wz + 0.48, -0.82), MAT_ORANGE);
+    }
+
+    // Compact Front Work LED & Rear Position Markers (subtle so it stays true to Apollo!)
+    for (const hx of [-0.46, 0.46]) {
+      b.addGeom(makeCylinder(0.055, 0.055, 0.06, 12), xform(hx, 0.36, -1.56, Math.PI * 0.5), MAT_HEADLIGHT);
+    }
+    for (const tx of [-0.44, 0.44]) {
+      b.addGeom(makeBox(0.16, 0.05, 0.04), xform(tx, 0.26, 1.37), MAT_TAILLIGHT);
+    }
+
+    // Authentic Spindly Woven-Titanium Apollo LRV Wheel (narrower 0.24m width, 0.42m radius!)
+    const apolloWheel = buildLunarWheelMesh(gl, 0.42, 0.24, false);
+
+    return {
+      id: 'apollo_lrv',
+      name: 'APOLLO LRV-3 (MOON BUGGY)',
+      shortName: 'APOLLO LRV',
+      chassis: createMesh(gl, b.build()),
+      dish: buildDishMesh(gl, 0.60), // Iconic large golden Apollo umbrella dish!
+      dishMount: [0.54, 1.54, -1.16],
+      wheel: apolloWheel,
+      strut: buildStrutMesh(gl, 0.024),
+      spec: {
+        mass: 310, // Authentic featherweight Apollo LRV mass -> ultra-floaty & nimble!
+        inertiaInv: [1 / 250, 1 / 360, 1 / 175],
+        wheelRadius: 0.42,
+        wheelWidth: 0.26,
+        suspRest: 0.56,
+        suspMin: 0.12,
+        suspK: 2150,
+        suspC: 920,
+        drivePower: 1050, // Lively 4-wheel electric hub motors capable of awesome lunar jumps!
+        boostPower: 1680,
+        maxSpeed: 26.5,
+        boostSpeed: 37.5,
+        maxSteer: 0.60, // Authentic tight Apollo 4-wheel steering!
+        colRadius: 1.38,
+        camBack: 6.2,
+        camUp: 2.25,
+        fpvPos: [-0.40, 1.16, 0.10], // Right from the Commander's seat looking over the T-handle & batteries!
+        headlights: { x: 0.46, y: 0.38, z: -1.58 },
+        motorPitchScale: 1.18, // Crisp lightweight high-pitched Delco hub-motor hum!
+        mounts: [
+          { name: 'FL', x: -0.96, y: 0.08, z: -1.14, steerMode: 1,  side: -1, innerX: -0.62, upperY: 0.28 },
+          { name: 'FR', x:  0.96, y: 0.08, z: -1.14, steerMode: 1,  side:  1, innerX:  0.62, upperY: 0.28 },
+          { name: 'RL', x: -0.96, y: 0.08, z:  1.14, steerMode: -1, side: -1, innerX: -0.62, upperY: 0.28 },
+          { name: 'RR', x:  0.96, y: 0.08, z:  1.14, steerMode: -1, side:  1, innerX:  0.62, upperY: 0.28 },
+        ],
+        bodyColliders: [
+          [-0.64, 0.00, -1.32], [0.64, 0.00, -1.32], [-0.64, 0.00, 1.32], [0.64, 0.00, 1.32],
+          [-0.54, 0.96,  0.50], [0.54, 0.96,  0.50], [-0.50, 0.92, 1.28], [0.50, 0.92, 1.28],
+        ],
+      },
+    };
+  }
+
   function createVehicleCatalog(gl) {
     return [
       createSelene4Vehicle(gl),
       createTitan6Vehicle(gl, false),
       createRoadsterVehicle(gl),
       createTitan6Vehicle(gl, true),
+      createApolloLRVVehicle(gl),
     ];
   }
 

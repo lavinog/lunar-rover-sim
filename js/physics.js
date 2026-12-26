@@ -29,6 +29,7 @@ window.LunarSim = window.LunarSim || {};
       this.altitude = 0;
       this.impactIntensity = 0;
       this.regenLevel = 0; // 0..1 regenerative braking intensity for EV audio!
+      this.rcsFiring = false;
       this.rcsActive = [];
 
       this.jump = {
@@ -220,6 +221,7 @@ window.LunarSim = window.LunarSim || {};
 
       this.impactIntensity *= Math.exp(-clampedDt * 8.0);
       this.rcsActive.length = 0;
+      this.rcsFiring = false;
 
       // Speed-sensitive steering tailored per vehicle
       const speedFactor = clamp(this.speed / sp.maxSpeed, 0, 1);
@@ -474,39 +476,101 @@ window.LunarSim = window.LunarSim || {};
         }
       }
 
-      // ---- 2. Airborne Reaction-Wheel / Cold-Gas RCS Attitude Control ----
+      // ---- 2. Full 6-DOF Cold-Gas RCS Thruster System ----
+      // Controls:
+      //   W / S (airborne): Forward / Backward linear RCS thrust
+      //   A / D (airborne): Yaw turning Left / Right
+      //   Q / E (anytime) : Roll Left / Right
+      //   I / K (anytime) : Pitch Forward (nose down) / Pitch Back (nose up)
+      //   U / J (anytime) : Vertical RCS Thrust Up / Down
       const massRatio = sp.mass / 420.0;
-      if (groundedCount === 0) {
-        const pitchCmd = input.throttle;
-        const rollCmd = -input.steer;
+      const pitchCmd = input.pitch || 0;
+      const rollCmd  = input.roll  || 0;
+      const vertCmd  = input.vert  || 0;
 
-        if (Math.abs(pitchCmd) > 0.05) {
-          const pT = -pitchCmd * 290.0 * massRatio;
-          torque[0] += right[0] * pT;
-          torque[1] += right[1] * pT;
-          torque[2] += right[2] * pT;
-          if (Math.random() < 0.45) {
-            this.rcsActive.push({
-              localPos: pitchCmd > 0 ? [-0.64, 0.36, -1.4] : [-0.64, 0.52, 1.4],
-              localDir: [0, 1, 0],
-            });
-            this.rcsActive.push({
-              localPos: pitchCmd > 0 ? [0.64, 0.36, -1.4] : [0.64, 0.52, 1.4],
-              localDir: [0, 1, 0],
-            });
+      // Vertical RCS Thrust (U = Up, J = Down) — works anytime so you can jet-hop, hover-land, or push down!
+      if (Math.abs(vertCmd) > 0.05) {
+        this.rcsFiring = true;
+        // ~2.75x lunar gravity vertical acceleration (strong enough for smooth lunar hover & boost-hops!)
+        const vThrust = vertCmd * sp.mass * (LUNAR_GRAVITY * 2.75);
+        // Apply along vehicle local up (blended 35% world up when mostly upright for intuitive lift)
+        const dirX = up[0] * 0.65;
+        const dirY = up[1] * 0.65 + (up[1] > 0.2 ? 0.35 : 0);
+        const dirZ = up[2] * 0.65;
+        const dl = Math.hypot(dirX, dirY, dirZ) || 1;
+        force[0] += (dirX / dl) * vThrust;
+        force[1] += (dirY / dl) * vThrust;
+        force[2] += (dirZ / dl) * vThrust;
+        if (Math.random() < 0.65) {
+          const jetDirY = vertCmd > 0 ? -1 : 1; // Upward thrust fires jets downward!
+          const jetY = vertCmd > 0 ? 0.05 : 0.75;
+          this.rcsActive.push({ localPos: [-0.68, jetY, -1.25], localDir: [0, jetDirY, 0] });
+          this.rcsActive.push({ localPos: [ 0.68, jetY, -1.25], localDir: [0, jetDirY, 0] });
+          this.rcsActive.push({ localPos: [-0.68, jetY,  1.25], localDir: [0, jetDirY, 0] });
+          this.rcsActive.push({ localPos: [ 0.68, jetY,  1.25], localDir: [0, jetDirY, 0] });
+        }
+      }
+
+      // Pitch Forward/Back (I = nose down, K = nose up) — works airborne or to wheelie/stabilize!
+      if (Math.abs(pitchCmd) > 0.05) {
+        this.rcsFiring = true;
+        const pT = -pitchCmd * 460.0 * massRatio;
+        torque[0] += right[0] * pT;
+        torque[1] += right[1] * pT;
+        torque[2] += right[2] * pT;
+        if (Math.random() < 0.55) {
+          // Pitch forward (nose down) fires upward jets on nose & downward jets on tail
+          const noseDir = pitchCmd > 0 ? 1 : -1;
+          this.rcsActive.push({ localPos: [-0.62, 0.38, -1.35], localDir: [0, noseDir, 0] });
+          this.rcsActive.push({ localPos: [ 0.62, 0.38, -1.35], localDir: [0, noseDir, 0] });
+          this.rcsActive.push({ localPos: [-0.62, 0.48,  1.35], localDir: [0, -noseDir, 0] });
+          this.rcsActive.push({ localPos: [ 0.62, 0.48,  1.35], localDir: [0, -noseDir, 0] });
+        }
+      }
+
+      // Roll Left/Right (Q = roll left, E = roll right) — works airborne or to self-right!
+      if (Math.abs(rollCmd) > 0.05) {
+        this.rcsFiring = true;
+        const rT = rollCmd * 420.0 * massRatio;
+        torque[0] += fwd[0] * rT;
+        torque[1] += fwd[1] * rT;
+        torque[2] += fwd[2] * rT;
+        if (Math.random() < 0.55) {
+          const rightDir = rollCmd > 0 ? 1 : -1;
+          this.rcsActive.push({ localPos: [ 0.78, 0.40, 0.0], localDir: [0, rightDir, 0] });
+          this.rcsActive.push({ localPos: [-0.78, 0.40, 0.0], localDir: [0, -rightDir, 0] });
+        }
+      }
+
+      // Airborne W/S = Linear Forward/Back RCS Thrust & A/D = Yaw Turning RCS!
+      if (groundedCount === 0) {
+        if (Math.abs(input.throttle) > 0.05) {
+          this.rcsFiring = true;
+          const linThrust = input.throttle * sp.mass * (this.isBoosting ? 5.2 : 3.2);
+          force[0] += fwd[0] * linThrust;
+          force[1] += fwd[1] * linThrust;
+          force[2] += fwd[2] * linThrust;
+          if (Math.random() < 0.55) {
+            const zPos = input.throttle > 0 ? 1.45 : -1.45;
+            const zDir = input.throttle > 0 ? 1 : -1; // Forward thrust fires rear jets (+Z)!
+            this.rcsActive.push({ localPos: [-0.52, 0.42, zPos], localDir: [0, 0, zDir] });
+            this.rcsActive.push({ localPos: [ 0.52, 0.42, zPos], localDir: [0, 0, zDir] });
           }
         }
-        if (Math.abs(rollCmd) > 0.05) {
-          const rT = rollCmd * 240.0 * massRatio;
-          const yT = -input.steer * 140.0 * massRatio;
-          torque[0] += fwd[0] * rT + up[0] * yT;
-          torque[1] += fwd[1] * rT + up[1] * yT;
-          torque[2] += fwd[2] * rT + up[2] * yT;
-          if (Math.random() < 0.4) {
-            const side = rollCmd > 0 ? 0.64 : -0.64;
-            this.rcsActive.push({ localPos: [side, 0.36, -1.4], localDir: [0, 1, 0] });
+        if (Math.abs(input.steer) > 0.05) {
+          this.rcsFiring = true;
+          // A (-1) yaws left (+up), D (+1) yaws right (-up)
+          const yT = -input.steer * 390.0 * massRatio;
+          torque[0] += up[0] * yT;
+          torque[1] += up[1] * yT;
+          torque[2] += up[2] * yT;
+          if (Math.random() < 0.55) {
+            const sideDir = input.steer > 0 ? -1 : 1;
+            this.rcsActive.push({ localPos: [sideDir * 0.65, 0.40, -1.30], localDir: [sideDir, 0, 0] });
+            this.rcsActive.push({ localPos: [-sideDir * 0.65, 0.45, 1.30], localDir: [-sideDir, 0, 0] });
           }
         }
+        // Gentle automatic reaction-wheel damping keeps flight smooth & controllable
         torque[0] -= this.angVel[0] * 145.0 * massRatio;
         torque[1] -= this.angVel[1] * 185.0 * massRatio;
         torque[2] -= this.angVel[2] * 145.0 * massRatio;
@@ -833,28 +897,32 @@ window.LunarSim = window.LunarSim || {};
         fhX *= s; fhY *= s; fhZ *= s;
       }
 
-      // Apply hitch force to trailer (+) and reaction force to tractor (-)
+      // Apply exact Newton's 3rd Law equal-and-opposite hitch forces (+Fh on trailer, -Fh on tractor!)
+      // Guarantees zero phantom momentum gain from internal hitch-vs-collision forces!
       force[0] += fhX; force[1] += fhY; force[2] += fhZ;
       torque[0] += rTlY * fhZ - rTlZ * fhY;
       torque[1] += rTlZ * fhX - rTlX * fhZ;
       torque[2] += rTlX * fhY - rTlY * fhX;
 
-      const trReact = 0.72;
-      trForce[0] -= fhX * trReact; trForce[1] -= fhY * trReact; trForce[2] -= fhZ * trReact;
-      trTorque[0] -= (rTrY * fhZ - rTrZ * fhY) * trReact * 0.5;
-      trTorque[1] -= (rTrZ * fhX - rTrX * fhZ) * trReact * 0.5;
-      trTorque[2] -= (rTrX * fhY - rTrY * fhX) * trReact * 0.5;
+      trForce[0] -= fhX; trForce[1] -= fhY; trForce[2] -= fhZ;
+      trTorque[0] -= (rTrY * fhZ - rTrZ * fhY) * 0.65;
+      trTorque[1] -= (rTrZ * fhX - rTrX * fhZ) * 0.65;
+      trTorque[2] -= (rTrX * fhY - rTrY * fhX) * 0.65;
 
-      // Anti-jackknife guard (prevents trailer tongue from folding into tractor cab beyond ~72°)
+      // Hard Hitch Articulation Stop (equal-and-opposite yaw torques; prevents jackknife past ~58°!)
       const alignDot = Vec3.dot(trFwd, fwd);
-      if (alignDot < 0.30) {
-        const crossY = fwd[2] * trFwd[0] - fwd[0] * trFwd[2];
-        const restore = (0.30 - alignDot) * 4200.0 * Math.sign(crossY || 1);
-        torque[1] += restore;
+      if (alignDot < 0.62) {
+        const crossY = (fwd[2] * trFwd[0] - fwd[0] * trFwd[2]);
+        const excess = 0.62 - alignDot;
+        const restore = (excess * 12000.0 + excess * excess * 28000.0) * Math.sign(crossY || 1);
+        const relYaw = tl.angVel[1] - this.angVel[1];
+        const yawTorque = restore - relYaw * 1600.0;
+        torque[1] += yawTorque;
+        trTorque[1] -= yawTorque;
       }
 
       // Gentle roll/pitch/yaw angular damping (keeps airborne jumps smooth & majestic!)
-      const dScale = tlGrounded === 0 ? 220.0 : 280.0;
+      const dScale = tlGrounded === 0 ? 240.0 : 300.0;
       torque[0] -= tl.angVel[0] * dScale;
       torque[1] -= tl.angVel[1] * dScale * 1.15;
       torque[2] -= tl.angVel[2] * dScale;
@@ -892,6 +960,99 @@ window.LunarSim = window.LunarSim || {};
       this.getAxes(trR, trU, trF);
       tl.getAxes(tlR, tlU, tlF);
 
+      // 1. Multi-Sphere Energy-Conserving (Inelastic) Tractor <-> Trailer Anti-Clipping Resolver!
+      // Carefully sized so spheres have clean clearance at straight-ahead/normal turns and ONLY engage on actual contact,
+      // using zero-restitution plastic impulses so collisions NEVER add momentum to the Titan!
+      const trSpheres = [
+        [ 0.00, 0.95, 1.45, 1.38], // Rear habitat cab
+        [ 0.00, 0.95, 0.00, 1.45], // Mid habitat cab
+        [-1.36, 0.80, 2.22, 0.76], // Rear-left monster wheel/fender
+        [ 1.36, 0.80, 2.22, 0.76], // Rear-right monster wheel/fender
+        [ 0.00, 0.55, 2.32, 0.74], // Rear airlock bumper
+      ];
+      const tlSpheres = [
+        [ 0.00, 0.88, -1.08, 1.20], // Front cryo tanks
+        [-1.12, 0.72, -1.42, 0.72], // Front-left trailer deck/fender
+        [ 1.12, 0.72, -1.42, 0.72], // Front-right trailer deck/fender
+        [ 0.00, 1.02,  0.75, 1.38], // Rear cargo vault
+      ];
+
+      const invTrM = 1.0 / this.spec.mass;
+      const invTlM = 1.0 / tsp.mass;
+      const invSumM = invTrM + invTlM;
+      const wTr = invTrM / invSumM;
+      const wTl = invTlM / invSumM;
+      let hadContact = false;
+
+      for (let a = 0; a < trSpheres.length; a++) {
+        const sA = trSpheres[a];
+        const ax = this.pos[0] + trR[0] * sA[0] + trU[0] * sA[1] + trF[0] * (-sA[2]);
+        const ay = this.pos[1] + trR[1] * sA[0] + trU[1] * sA[1] + trF[1] * (-sA[2]);
+        const az = this.pos[2] + trR[2] * sA[0] + trU[2] * sA[1] + trF[2] * (-sA[2]);
+        for (let b = 0; b < tlSpheres.length; b++) {
+          const sB = tlSpheres[b];
+          const bx = tl.pos[0] + tlR[0] * sB[0] + tlU[0] * sB[1] + tlF[0] * (-sB[2]);
+          const by = tl.pos[1] + tlR[1] * sB[0] + tlU[1] * sB[1] + tlF[1] * (-sB[2]);
+          const bz = tl.pos[2] + tlR[2] * sB[0] + tlU[2] * sB[1] + tlF[2] * (-sB[2]);
+
+          const dx = bx - ax, dy = by - ay, dz = bz - az;
+          const minDist = sA[3] + sB[3];
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < minDist * minDist && d2 > 1e-6) {
+            hadContact = true;
+            const d = Math.sqrt(d2);
+            const nx = dx / d, ny = dy / d, nz = dz / d;
+            const pen = (minDist - d) * 0.8;
+
+            // Mass-weighted positional separation (conserves system center of mass!)
+            this.pos[0] -= nx * pen * wTr;
+            this.pos[1] -= ny * pen * wTr;
+            this.pos[2] -= nz * pen * wTr;
+            tl.pos[0]   += nx * pen * wTl;
+            tl.pos[1]   += ny * pen * wTl;
+            tl.pos[2]   += nz * pen * wTl;
+
+            // Purely inelastic (e = 0) momentum-conserving impulse: cancels closing velocity without bouncing or boosting!
+            const rvx = tl.vel[0] - this.vel[0];
+            const rvy = tl.vel[1] - this.vel[1];
+            const rvz = tl.vel[2] - this.vel[2];
+            const vn = rvx * nx + rvy * ny + rvz * nz;
+            if (vn < 0) {
+              const jImp = -0.95 * vn / invSumM;
+              this.vel[0] -= nx * jImp * invTrM;
+              this.vel[1] -= ny * jImp * invTrM;
+              this.vel[2] -= nz * jImp * invTrM;
+              tl.vel[0]   += nx * jImp * invTlM;
+              tl.vel[1]   += ny * jImp * invTlM;
+              tl.vel[2]   += nz * jImp * invTlM;
+            }
+          }
+        }
+      }
+
+      // Apply subtle energy dissipation on metal-on-metal contact so collision never excites oscillation
+      if (hadContact) {
+        const cmVx = this.vel[0] * wTl + tl.vel[0] * wTr;
+        const cmVy = this.vel[1] * wTl + tl.vel[1] * wTr;
+        const cmVz = this.vel[2] * wTl + tl.vel[2] * wTr;
+        // Damp relative velocity toward shared center-of-mass velocity (strictly conserves total momentum!)
+        this.vel[0] = cmVx + (this.vel[0] - cmVx) * 0.86;
+        this.vel[1] = cmVy + (this.vel[1] - cmVy) * 0.86;
+        this.vel[2] = cmVz + (this.vel[2] - cmVz) * 0.86;
+        tl.vel[0]   = cmVx + (tl.vel[0]   - cmVx) * 0.86;
+        tl.vel[1]   = cmVy + (tl.vel[1]   - cmVy) * 0.86;
+        tl.vel[2]   = cmVz + (tl.vel[2]   - cmVz) * 0.86;
+      }
+
+      // 2. Hard Yaw Jackknife Clamp (guarantees trailer orientation never folds past ~64° into Titan!)
+      const fwdDot = Vec3.dot(trF, tlF);
+      if (fwdDot < 0.44) {
+        const corr = clamp((0.44 - fwdDot) * 0.45, 0, 0.35);
+        Quat.slerp(tl.quat, tl.quat, this.quat, corr);
+        tl.angVel[1] *= 0.45;
+      }
+
+      // 3. Mass-Weighted Ball-Hitch Coupler Position Lock (conserves system CoM without pushing tractor!)
       const hTr = tsp.tractorHitchLocal;
       const hTl = tsp.trailerHitchLocal;
       const pTrX = this.pos[0] + trR[0] * hTr[0] + trU[0] * hTr[1] + trF[0] * (-hTr[2]);
@@ -904,11 +1065,14 @@ window.LunarSim = window.LunarSim || {};
 
       const dx = pTrX - pTlX, dy = pTrY - pTlY, dz = pTrZ - pTlZ;
       const dist = Math.hypot(dx, dy, dz);
-      if (dist > 0.12) {
-        const pull = (dist - 0.12) / dist * 0.85;
-        tl.pos[0] += dx * pull;
-        tl.pos[1] += dy * pull;
-        tl.pos[2] += dz * pull;
+      if (dist > 0.08) {
+        const excess = (dist - 0.08) / dist * 0.80;
+        this.pos[0] -= dx * excess * wTr;
+        this.pos[1] -= dy * excess * wTr;
+        this.pos[2] -= dz * excess * wTr;
+        tl.pos[0]   += dx * excess * wTl;
+        tl.pos[1]   += dy * excess * wTl;
+        tl.pos[2]   += dz * excess * wTl;
       }
     }
 

@@ -278,7 +278,7 @@ html, body {
 }
 
 .speed-panel {
-  min-width: 192px;
+  min-width: 215px;
 }
 .speed-row {
   display: flex;
@@ -301,6 +301,7 @@ html, body {
 .speed-sub {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   margin-top: 4px;
   font-size: 11px;
   font-family: ui-monospace, monospace;

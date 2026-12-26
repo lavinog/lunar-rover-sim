@@ -55,17 +55,17 @@ window.LunarSim = window.LunarSim || {};
       this._tmp3 = Vec3.create();
 
       this.wheels = [];
+      this.trailer = null;
       this.spec = null;
       this.applyVehicleSpec(initialSpec, false);
     }
 
-    applyVehicleSpec(spec, keepPosition = true) {
-      this.spec = spec;
-      this.wheels = spec.mounts.map((m) => ({
+    _makeWheelState(m, suspRest) {
+      return {
         mount: m,
         compression: 0,
         prevCompression: 0,
-        suspLen: spec.suspRest,
+        suspLen: suspRest,
         grounded: false,
         contactPos: Vec3.create(),
         contactNormal: Vec3.create(0, 1, 0),
@@ -75,11 +75,76 @@ window.LunarSim = window.LunarSim || {};
         spinVel: 0,
         steer: 0,
         load: 0,
-        sinkage: 0, // Bekker regolith dust submersion depth (meters)
+        sinkage: 0,
         slipSpeed: 0,
         skidRatio: 0,
         justLandedVel: 0,
-      }));
+      };
+    }
+
+    _resetTrailerBehindTractor() {
+      if (!this.trailer) return;
+      const tr = this.trailer;
+      const tsp = tr.spec;
+      const right = this._right, up = this._up, fwd = this._fwd;
+      this.getAxes(right, up, fwd);
+
+      const hTr = tsp.tractorHitchLocal;
+      const hTl = tsp.trailerHitchLocal;
+      // Place trailer aligned straight behind tractor so coupler matches tow ball exactly
+      const dz = hTr[2] - hTl[2]; // positive distance behind tractor along +Z (i.e., -fwd)
+      const tx = this.pos[0] - fwd[0] * dz;
+      const tz = this.pos[2] - fwd[2] * dz;
+      const gy = getHeight(tx, tz);
+      const lift = tsp.suspRest + tsp.wheelRadius + 0.15;
+      Vec3.set(tr.pos, tx, Math.max(this.pos[1], gy + lift), tz);
+      Quat.copy(tr.quat, this.quat);
+      Vec3.set(tr.vel, 0, 0, 0);
+      Vec3.set(tr.angVel, 0, 0, 0);
+      for (const w of tr.wheels) {
+        w.compression = 0;
+        w.prevCompression = 0;
+        w.suspLen = tsp.suspRest;
+        w.spinVel = 0;
+        w.grounded = false;
+        w.sinkage = 0;
+        w.justLandedVel = 0;
+      }
+    }
+
+    applyVehicleSpec(spec, keepPosition = true) {
+      this.spec = spec;
+      this.wheels = spec.mounts.map((m) => this._makeWheelState(m, spec.suspRest));
+
+      if (spec.trailer) {
+        const tsp = spec.trailer;
+        this.trailer = {
+          spec: tsp,
+          pos: Vec3.create(),
+          vel: Vec3.create(),
+          quat: Quat.create(),
+          angVel: Vec3.create(),
+          wheels: tsp.mounts.map((m) => this._makeWheelState(m, tsp.suspRest)),
+          getAxes(outR, outU, outF) {
+            Vec3.set(outR, 1, 0, 0); Vec3.transformQuat(outR, outR, this.quat);
+            Vec3.set(outU, 0, 1, 0); Vec3.transformQuat(outU, outU, this.quat);
+            Vec3.set(outF, 0, 0, -1); Vec3.transformQuat(outF, outF, this.quat);
+          },
+          getChassisMatrix(out) {
+            return Mat4.fromRTS(out, this.quat, this.pos, [1, 1, 1]);
+          },
+          getWheelMatrix(i, out) {
+            const w = this.wheels[i];
+            const qSpin = Quat.create();
+            const qComb = Quat.create();
+            Quat.setFromAxisAngle(qSpin, 1, 0, 0, -w.spinAngle);
+            Quat.multiply(qComb, this.quat, qSpin);
+            return Mat4.fromRTS(out, qComb, w.worldHubPos, [1, 1, 1]);
+          },
+        };
+      } else {
+        this.trailer = null;
+      }
 
       if (keepPosition) {
         this.reset(true);
@@ -107,6 +172,7 @@ window.LunarSim = window.LunarSim || {};
         w.grounded = false;
         w.sinkage = 0;
       }
+      this._resetTrailerBehindTractor();
     }
 
     reset(uprightOnly = false) {
@@ -137,6 +203,7 @@ window.LunarSim = window.LunarSim || {};
         w.grounded = false;
         w.sinkage = 0;
       }
+      this._resetTrailerBehindTractor();
     }
 
     getAxes(outRight, outUp, outFwd) {
@@ -178,6 +245,9 @@ window.LunarSim = window.LunarSim || {};
       this.regenLevel += ((isRegen ? clamp(this.speed / 16.0, 0.2, 1.0) : 0) - this.regenLevel) * clamp(clampedDt * 10, 0, 1);
 
       for (let i = 0; i < this.wheels.length; i++) this.wheels[i].justLandedVel = 0;
+      if (this.trailer) {
+        for (let i = 0; i < this.trailer.wheels.length; i++) this.trailer.wheels[i].justLandedVel = 0;
+      }
 
       for (let s = 0; s < subSteps; s++) {
         this._stepSub(h, input, rocks, vehicleId);
@@ -527,6 +597,11 @@ window.LunarSim = window.LunarSim || {};
         }
       }
 
+      // ---- 4B. Articulated 4-Wheel Cargo Trailer 6-DOF Physics & Ball-Hitch Joint ----
+      if (this.trailer) {
+        this._stepTrailerSub(dt, right, up, fwd, force, torque);
+      }
+
       // ---- 5. Integrate Linear & Angular Momentum ----
       const invM = 1.0 / sp.mass;
       this.vel[0] += force[0] * invM * dt;
@@ -553,6 +628,288 @@ window.LunarSim = window.LunarSim || {};
       if (wSpd > 6.5) Vec3.scale(this.angVel, this.angVel, 6.5 / wSpd);
 
       Quat.integrateWorldAngVel(this.quat, this.quat, this.angVel[0], this.angVel[1], this.angVel[2], dt);
+
+      // Soft position-tether clamp keeps tow ball & tongue coupler visually locked together even on huge jumps!
+      if (this.trailer) {
+        this._enforceHitchPosition();
+      }
+    }
+
+    _stepTrailerSub(dt, trRight, trUp, trFwd, trForce, trTorque) {
+      const tl = this.trailer;
+      const tsp = tl.spec;
+      const right = Vec3.create(), up = Vec3.create(), fwd = Vec3.create();
+      tl.getAxes(right, up, fwd);
+
+      const force = Vec3.create(0, -tsp.mass * LUNAR_GRAVITY, 0);
+      const torque = Vec3.create(0, 0, 0);
+      const maxReach = tsp.suspRest + tsp.wheelRadius;
+      const maxTravel = tsp.suspRest - tsp.suspMin;
+      const maxSink = tsp.wheelRadius * 0.28;
+
+      const rVec = Vec3.create();
+      const ptVel = Vec3.create();
+      const wDir = Vec3.create();
+      let tlGrounded = 0;
+
+      // 1. Evaluate all 4 tandem trailer wheels (suspension + Bekker dust sinkage + lateral grip)
+      for (let i = 0; i < tl.wheels.length; i++) {
+        const w = tl.wheels[i];
+        const m = w.mount;
+
+        w.worldMountPos[0] = tl.pos[0] + right[0] * m.x + up[0] * m.y + fwd[0] * (-m.z);
+        w.worldMountPos[1] = tl.pos[1] + right[1] * m.x + up[1] * m.y + fwd[1] * (-m.z);
+        w.worldMountPos[2] = tl.pos[2] + right[2] * m.x + up[2] * m.y + fwd[2] * (-m.z);
+
+        const probeX = w.worldMountPos[0] - up[0] * tsp.suspRest;
+        const probeZ = w.worldMountPos[2] - up[2] * tsp.suspRest;
+        const groundY = getHeight(probeX, probeZ);
+        getNormal(probeX, probeZ, w.contactNormal);
+
+        const upY = Math.max(0.25, up[1]);
+        const distToSurface = (w.worldMountPos[1] - groundY) / upY;
+        const wasGrounded = w.grounded;
+
+        if (distToSurface < maxReach + 0.02 && up[1] > 0.15) {
+          w.grounded = true;
+          tlGrounded++;
+
+          const loadSink = clamp(w.load / (tsp.mass * 2.2), 0, 1.2) * (tsp.wheelRadius * 0.11);
+          const targetSink = clamp(tsp.wheelRadius * 0.155 + loadSink, tsp.wheelRadius * 0.13, maxSink);
+          w.sinkage += (targetSink - w.sinkage) * clamp(dt * 14.0, 0, 1);
+
+          const distToCompacted = (w.worldMountPos[1] - (groundY - w.sinkage)) / upY;
+          const comp = clamp(maxReach - distToCompacted, 0, maxTravel + 0.18);
+          w.prevCompression = w.compression;
+          w.compression = comp;
+          w.suspLen = clamp(tsp.suspRest - comp, tsp.suspMin, tsp.suspRest);
+
+          const compVel = (w.compression - w.prevCompression) / dt;
+          const travelFrac = clamp(comp / maxTravel, 0, 1.4);
+          let fSpring = tsp.suspK * comp * (1.0 + 2.5 * travelFrac * travelFrac);
+          if (comp > maxTravel) fSpring += (comp - maxTravel) * 18000.0;
+          const normalLoad = Math.max(0, fSpring + tsp.suspC * compVel);
+          w.load = normalLoad;
+
+          if (!wasGrounded && compVel > 2.0) {
+            w.justLandedVel = Math.max(w.justLandedVel, compVel);
+            w.sinkage = Math.min(maxSink, w.sinkage + clamp(compVel * 0.012, 0, 0.08));
+          }
+
+          Vec3.addScaled(w.worldHubPos, w.worldMountPos, up, -w.suspLen);
+          const minHubY = groundY + tsp.wheelRadius - maxSink;
+          const maxHubY = groundY + tsp.wheelRadius - w.sinkage * 0.85;
+          if (w.worldHubPos[1] > maxHubY) w.worldHubPos[1] = maxHubY;
+          if (w.worldHubPos[1] < minHubY) w.worldHubPos[1] = minHubY;
+          Vec3.set(w.contactPos, w.worldHubPos[0], groundY, w.worldHubPos[2]);
+
+          const fnX = up[0] * 0.55 + w.contactNormal[0] * 0.45;
+          const fnY = up[1] * 0.55 + w.contactNormal[1] * 0.45;
+          const fnZ = up[2] * 0.55 + w.contactNormal[2] * 0.45;
+          const fnL = Math.hypot(fnX, fnY, fnZ) || 1;
+          const fx = (fnX / fnL) * normalLoad;
+          const fy = (fnY / fnL) * normalLoad;
+          const fz = (fnZ / fnL) * normalLoad;
+          force[0] += fx; force[1] += fy; force[2] += fz;
+
+          rVec[0] = w.contactPos[0] - tl.pos[0];
+          rVec[1] = (w.contactPos[1] - tl.pos[1]) * 0.62;
+          rVec[2] = w.contactPos[2] - tl.pos[2];
+          torque[0] += rVec[1] * fz - rVec[2] * fy;
+          torque[1] += rVec[2] * fx - rVec[0] * fz;
+          torque[2] += rVec[0] * fy - rVec[1] * fx;
+
+          ptVel[0] = tl.vel[0] + (tl.angVel[1] * rVec[2] - tl.angVel[2] * rVec[1]);
+          ptVel[1] = tl.vel[1] + (tl.angVel[2] * rVec[0] - tl.angVel[0] * rVec[2]);
+          ptVel[2] = tl.vel[2] + (tl.angVel[0] * rVec[1] - tl.angVel[1] * rVec[0]);
+
+          // Project trailer forward onto slope
+          const df = Vec3.dot(fwd, w.contactNormal);
+          let wFwdX = fwd[0] - w.contactNormal[0] * df;
+          let wFwdY = fwd[1] - w.contactNormal[1] * df;
+          let wFwdZ = fwd[2] - w.contactNormal[2] * df;
+          const wfl = Math.hypot(wFwdX, wFwdY, wFwdZ) || 1;
+          wFwdX /= wfl; wFwdY /= wfl; wFwdZ /= wfl;
+
+          let wLatX = wFwdY * w.contactNormal[2] - wFwdZ * w.contactNormal[1];
+          let wLatY = wFwdZ * w.contactNormal[0] - wFwdX * w.contactNormal[2];
+          let wLatZ = wFwdX * w.contactNormal[1] - wFwdY * w.contactNormal[0];
+          const wll = Math.hypot(wLatX, wLatY, wLatZ) || 1;
+          wLatX /= wll; wLatY /= wll; wLatZ /= wll;
+
+          const vLong = ptVel[0] * wFwdX + ptVel[1] * wFwdY + ptVel[2] * wFwdZ;
+          const vLat = ptVel[0] * wLatX + ptVel[1] * wLatY + ptVel[2] * wLatZ;
+
+          // Free-rolling trailer tires with realistic lateral tracking grip
+          const effectiveGrip = normalLoad + tsp.mass * 0.85;
+          const fLong = -vLong * 16.0;
+          let fLat = -vLat * (tsp.mass * 1.15);
+          const maxF = effectiveGrip * 1.25;
+          const fTot = Math.hypot(fLong, fLat);
+          const sc = (fTot > maxF && fTot > 1e-4) ? maxF / fTot : 1.0;
+
+          const tFx = (wFwdX * fLong + wLatX * fLat) * sc;
+          const tFy = (wFwdY * fLong + wLatY * fLat) * sc;
+          const tFz = (wFwdZ * fLong + wLatZ * fLat) * sc;
+          force[0] += tFx; force[1] += tFy; force[2] += tFz;
+          const trY = rVec[1] * 0.38;
+          torque[0] += trY * tFz - rVec[2] * tFy;
+          torque[1] += rVec[2] * tFx - rVec[0] * tFz;
+          torque[2] += rVec[0] * tFy - trY * tFx;
+
+          w.spinVel += (vLong / tsp.wheelRadius - w.spinVel) * clamp(dt * 18.0, 0, 1);
+          w.slipSpeed = Math.abs(vLat);
+          w.skidRatio = clamp(w.slipSpeed / 8.0, 0, 1.5);
+        } else {
+          w.grounded = false;
+          w.load = 0;
+          w.sinkage *= Math.exp(-dt * 12.0);
+          w.prevCompression = w.compression;
+          w.compression = 0;
+          w.suspLen += (tsp.suspRest - w.suspLen) * clamp(dt * 12.0, 0, 1);
+          Vec3.addScaled(w.worldHubPos, w.worldMountPos, up, -w.suspLen);
+          w.spinVel *= Math.exp(-dt * 1.0);
+          w.slipSpeed = 0;
+          w.skidRatio = 0;
+        }
+        w.spinAngle += w.spinVel * dt;
+      }
+
+      // 2. Trailer belly & roof ground colliders
+      const cols = tsp.bodyColliders;
+      for (let i = 0; i < cols.length; i++) {
+        const c = cols[i];
+        const wx = tl.pos[0] + right[0] * c[0] + up[0] * c[1] + fwd[0] * (-c[2]);
+        const wy = tl.pos[1] + right[1] * c[0] + up[1] * c[1] + fwd[1] * (-c[2]);
+        const wz = tl.pos[2] + right[2] * c[0] + up[2] * c[1] + fwd[2] * (-c[2]);
+        const gy = getHeight(wx, wz);
+        if (wy < gy + 0.06) {
+          const pen = gy + 0.06 - wy;
+          getNormal(wx, wz, wDir);
+          rVec[0] = wx - tl.pos[0]; rVec[1] = wy - tl.pos[1]; rVec[2] = wz - tl.pos[2];
+          ptVel[0] = tl.vel[0] + (tl.angVel[1] * rVec[2] - tl.angVel[2] * rVec[1]);
+          ptVel[1] = tl.vel[1] + (tl.angVel[2] * rVec[0] - tl.angVel[0] * rVec[2]);
+          ptVel[2] = tl.vel[2] + (tl.angVel[0] * rVec[1] - tl.angVel[1] * rVec[0]);
+          const vn = Vec3.dot(ptVel, wDir);
+          const fn = Math.max(0, pen * 18000.0 - vn * 1500.0);
+          force[0] += wDir[0] * fn - ptVel[0] * 160.0;
+          force[1] += wDir[1] * fn - ptVel[1] * 160.0;
+          force[2] += wDir[2] * fn - ptVel[2] * 160.0;
+          torque[0] += (rVec[1] * wDir[2] - rVec[2] * wDir[1]) * fn;
+          torque[1] += (rVec[2] * wDir[0] - rVec[0] * wDir[2]) * fn;
+          torque[2] += (rVec[0] * wDir[1] - rVec[1] * wDir[0]) * fn;
+        }
+      }
+
+      // 3. Articulated Ball-Hitch Joint Coupling Force (tractor rear ball <-> trailer front tongue)
+      const hTr = tsp.tractorHitchLocal;
+      const hTl = tsp.trailerHitchLocal;
+      const rTrX = trRight[0] * hTr[0] + trUp[0] * hTr[1] + trFwd[0] * (-hTr[2]);
+      const rTrY = trRight[1] * hTr[0] + trUp[1] * hTr[1] + trFwd[1] * (-hTr[2]);
+      const rTrZ = trRight[2] * hTr[0] + trUp[2] * hTr[1] + trFwd[2] * (-hTr[2]);
+
+      const rTlX = right[0] * hTl[0] + up[0] * hTl[1] + fwd[0] * (-hTl[2]);
+      const rTlY = right[1] * hTl[0] + up[1] * hTl[1] + fwd[1] * (-hTl[2]);
+      const rTlZ = right[2] * hTl[0] + up[2] * hTl[1] + fwd[2] * (-hTl[2]);
+
+      const errX = (this.pos[0] + rTrX) - (tl.pos[0] + rTlX);
+      const errY = (this.pos[1] + rTrY) - (tl.pos[1] + rTlY);
+      const errZ = (this.pos[2] + rTrZ) - (tl.pos[2] + rTlZ);
+
+      const vTrX = this.vel[0] + (this.angVel[1] * rTrZ - this.angVel[2] * rTrY);
+      const vTrY = this.vel[1] + (this.angVel[2] * rTrX - this.angVel[0] * rTrZ);
+      const vTrZ = this.vel[2] + (this.angVel[0] * rTrY - this.angVel[1] * rTrX);
+
+      const vTlX = tl.vel[0] + (tl.angVel[1] * rTlZ - tl.angVel[2] * rTlY);
+      const vTlY = tl.vel[1] + (tl.angVel[2] * rTlX - tl.angVel[0] * rTlZ);
+      const vTlZ = tl.vel[2] + (tl.angVel[0] * rTlY - tl.angVel[1] * rTlX);
+
+      let fhX = errX * 32000.0 + (vTrX - vTlX) * 2600.0;
+      let fhY = errY * 32000.0 + (vTrY - vTlY) * 2600.0;
+      let fhZ = errZ * 32000.0 + (vTrZ - vTlZ) * 2600.0;
+      const fhMag = Math.hypot(fhX, fhY, fhZ);
+      if (fhMag > 44000.0) {
+        const s = 44000.0 / fhMag;
+        fhX *= s; fhY *= s; fhZ *= s;
+      }
+
+      // Apply hitch force to trailer (+) and reaction force to tractor (-)
+      force[0] += fhX; force[1] += fhY; force[2] += fhZ;
+      torque[0] += rTlY * fhZ - rTlZ * fhY;
+      torque[1] += rTlZ * fhX - rTlX * fhZ;
+      torque[2] += rTlX * fhY - rTlY * fhX;
+
+      const trReact = 0.72;
+      trForce[0] -= fhX * trReact; trForce[1] -= fhY * trReact; trForce[2] -= fhZ * trReact;
+      trTorque[0] -= (rTrY * fhZ - rTrZ * fhY) * trReact * 0.5;
+      trTorque[1] -= (rTrZ * fhX - rTrX * fhZ) * trReact * 0.5;
+      trTorque[2] -= (rTrX * fhY - rTrY * fhX) * trReact * 0.5;
+
+      // Anti-jackknife guard (prevents trailer tongue from folding into tractor cab beyond ~72°)
+      const alignDot = Vec3.dot(trFwd, fwd);
+      if (alignDot < 0.30) {
+        const crossY = fwd[2] * trFwd[0] - fwd[0] * trFwd[2];
+        const restore = (0.30 - alignDot) * 4200.0 * Math.sign(crossY || 1);
+        torque[1] += restore;
+      }
+
+      // Gentle roll/pitch/yaw angular damping (keeps airborne jumps smooth & majestic!)
+      const dScale = tlGrounded === 0 ? 220.0 : 280.0;
+      torque[0] -= tl.angVel[0] * dScale;
+      torque[1] -= tl.angVel[1] * dScale * 1.15;
+      torque[2] -= tl.angVel[2] * dScale;
+
+      // 4. Integrate trailer linear & angular momentum
+      const invM = 1.0 / tsp.mass;
+      tl.vel[0] += force[0] * invM * dt;
+      tl.vel[1] += force[1] * invM * dt;
+      tl.vel[2] += force[2] * invM * dt;
+      const spd = Vec3.len(tl.vel);
+      if (spd > 80.0) Vec3.scale(tl.vel, tl.vel, 80.0 / spd);
+
+      tl.pos[0] += tl.vel[0] * dt;
+      tl.pos[1] += tl.vel[1] * dt;
+      tl.pos[2] += tl.vel[2] * dt;
+
+      const iInv = tsp.inertiaInv;
+      const tLX = Vec3.dot(torque, right) * iInv[0];
+      const tLY = Vec3.dot(torque, up)    * iInv[1];
+      const tLZ = Vec3.dot(torque, fwd)   * iInv[2];
+      tl.angVel[0] += (right[0] * tLX + up[0] * tLY + fwd[0] * tLZ) * dt;
+      tl.angVel[1] += (right[1] * tLX + up[1] * tLY + fwd[1] * tLZ) * dt;
+      tl.angVel[2] += (right[2] * tLX + up[2] * tLY + fwd[2] * tLZ) * dt;
+      const wSpd = Vec3.len(tl.angVel);
+      if (wSpd > 5.5) Vec3.scale(tl.angVel, tl.angVel, 5.5 / wSpd);
+
+      Quat.integrateWorldAngVel(tl.quat, tl.quat, tl.angVel[0], tl.angVel[1], tl.angVel[2], dt);
+    }
+
+    _enforceHitchPosition() {
+      const tl = this.trailer;
+      const tsp = tl.spec;
+      const trR = Vec3.create(), trU = Vec3.create(), trF = Vec3.create();
+      const tlR = Vec3.create(), tlU = Vec3.create(), tlF = Vec3.create();
+      this.getAxes(trR, trU, trF);
+      tl.getAxes(tlR, tlU, tlF);
+
+      const hTr = tsp.tractorHitchLocal;
+      const hTl = tsp.trailerHitchLocal;
+      const pTrX = this.pos[0] + trR[0] * hTr[0] + trU[0] * hTr[1] + trF[0] * (-hTr[2]);
+      const pTrY = this.pos[1] + trR[1] * hTr[0] + trU[1] * hTr[1] + trF[1] * (-hTr[2]);
+      const pTrZ = this.pos[2] + trR[2] * hTr[0] + trU[2] * hTr[1] + trF[2] * (-hTr[2]);
+
+      const pTlX = tl.pos[0] + tlR[0] * hTl[0] + tlU[0] * hTl[1] + tlF[0] * (-hTl[2]);
+      const pTlY = tl.pos[1] + tlR[1] * hTl[0] + tlU[1] * hTl[1] + tlF[1] * (-hTl[2]);
+      const pTlZ = tl.pos[2] + tlR[2] * hTl[0] + tlU[2] * hTl[1] + tlF[2] * (-hTl[2]);
+
+      const dx = pTrX - pTlX, dy = pTrY - pTlY, dz = pTrZ - pTlZ;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > 0.12) {
+        const pull = (dist - 0.12) / dist * 0.85;
+        tl.pos[0] += dx * pull;
+        tl.pos[1] += dy * pull;
+        tl.pos[2] += dz * pull;
+      }
     }
 
     _updateJumpTelemetry(dt) {
@@ -626,6 +983,34 @@ window.LunarSim = window.LunarSim || {};
             dt,
             sp.wheelWidth
           );
+        }
+      }
+
+      // Also emit tracks, dust plumes & landing bursts for all 4 articulated trailer wheels!
+      if (this.trailer) {
+        const tl = this.trailer;
+        const tsp = tl.spec;
+        const tlR = Vec3.create(), tlU = Vec3.create(), tlF = Vec3.create();
+        tl.getAxes(tlR, tlU, tlF);
+        const tlSpd = Vec3.len(tl.vel);
+        for (let i = 0; i < tl.wheels.length; i++) {
+          const w = tl.wheels[i];
+          if (!w.grounded) continue;
+          const surfSpd = Math.abs(w.spinVel * tsp.wheelRadius);
+          const energy = Math.max(surfSpd, tlSpd);
+          if (terrain && (energy > 0.20 || w.sinkage > 0.04)) {
+            const loadNorm = clamp(w.load / 620.0 + w.sinkage * 4.5, 0.35, 1.55);
+            terrain.stampTireTrack(w.contactPos[0], w.contactPos[2], tlF[0], tlF[2], loadNorm, tsp.wheelWidth, w.sinkage);
+          }
+          if (w.justLandedVel > 2.2) {
+            dustSystem.emitLandingBurst(w.contactPos, w.contactNormal, w.justLandedVel, tl.vel);
+          }
+          if (energy > 1.0) {
+            dustSystem.emitWheelRoosterTail(
+              w.contactPos, w.contactNormal, tlF, tl.vel,
+              w.spinVel * tsp.wheelRadius, w.slipSpeed, w.load, dt, tsp.wheelWidth
+            );
+          }
         }
       }
 

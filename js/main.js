@@ -233,6 +233,8 @@ window.LunarSim = window.LunarSim || {};
         this.selectVehicle(1);
       } else if (code === 'Digit3') {
         this.selectVehicle(2);
+      } else if (code === 'Digit4') {
+        this.selectVehicle(3);
       } else if (code === 'KeyV') {
         this.selectVehicle(this.activeVehicleIdx + 1);
       } else if (code === 'KeyC') {
@@ -305,6 +307,7 @@ window.LunarSim = window.LunarSim || {};
           document.getElementById('vehBtn0'),
           document.getElementById('vehBtn1'),
           document.getElementById('vehBtn2'),
+          document.getElementById('vehBtn3'),
         ],
         wheels: [],
       };
@@ -377,9 +380,11 @@ window.LunarSim = window.LunarSim || {};
       if (!this.ui) return;
       const v = this.getActiveVehicle();
       this.ui.vehicleTitle.textContent = v.name;
-      this.ui.driveLabel.textContent = v.id === 'titan6'
-        ? '6WD HAB DRIVE'
-        : (v.id === 'roadster' ? 'TRI-MOTOR PLAID EV' : '4WD HUB DRIVE');
+      this.ui.driveLabel.textContent = v.id === 'titan6_trailer'
+        ? '6WD + 4W TRAILER'
+        : (v.id === 'titan6'
+          ? '6WD HAB DRIVE'
+          : (v.id === 'roadster' ? 'TRI-MOTOR PLAID EV' : '4WD HUB DRIVE'));
       this.ui.vehicleBtns.forEach((b, i) => b.classList.toggle('active', i === this.activeVehicleIdx));
     }
 
@@ -614,6 +619,46 @@ window.LunarSim = window.LunarSim || {};
         r.getWheelMatrix(i, m);
         gl.uniformMatrix4fv(uModel, false, m);
         v.wheel.draw();
+      }
+
+      // 3B. Articulated 4-Wheel Lunar Cargo Trailer (when equipped!)
+      if (v.trailer && r.trailer) {
+        const tl = r.trailer;
+        const tlModel = v.trailer;
+        tl.getChassisMatrix(m);
+        gl.uniformMatrix4fv(uModel, false, m);
+        tlModel.chassis.draw();
+
+        const tlR = Vec3.create(), tlU = Vec3.create(), tlF = Vec3.create();
+        tl.getAxes(tlR, tlU, tlF);
+        for (let i = 0; i < tl.wheels.length; i++) {
+          const w = tl.wheels[i];
+          const mt = w.mount;
+
+          Vec3.set(
+            innerMount,
+            tl.pos[0] + tlR[0] * mt.innerX + tlU[0] * 0.14 - tlF[0] * mt.z,
+            tl.pos[1] + tlR[1] * mt.innerX + tlU[1] * 0.14 - tlF[1] * mt.z,
+            tl.pos[2] + tlR[2] * mt.innerX + tlU[2] * 0.14 - tlF[2] * mt.z
+          );
+          this._buildStrutMatrix(m, innerMount, w.worldHubPos);
+          gl.uniformMatrix4fv(uModel, false, m);
+          tlModel.strut.draw();
+
+          Vec3.set(
+            upperMount,
+            tl.pos[0] + tlR[0] * (mt.innerX * 1.12) + tlU[0] * mt.upperY - tlF[0] * mt.z,
+            tl.pos[1] + tlR[1] * (mt.innerX * 1.12) + tlU[1] * mt.upperY - tlF[1] * mt.z,
+            tl.pos[2] + tlR[2] * (mt.innerX * 1.12) + tlU[2] * mt.upperY - tlF[2] * mt.z
+          );
+          this._buildStrutMatrix(m, upperMount, w.worldHubPos);
+          gl.uniformMatrix4fv(uModel, false, m);
+          tlModel.strut.draw();
+
+          tl.getWheelMatrix(i, m);
+          gl.uniformMatrix4fv(uModel, false, m);
+          tlModel.wheel.draw();
+        }
       }
 
       // 4. Selene-IV Descent Lander Base & Jump Beacons

@@ -405,133 +405,239 @@ window.LunarSim = window.LunarSim || {};
   }
 
   // =========================================================================
-  // VEHICLE 2: TITAN-6 HAB ROVER (Large 6-Wheel Pressurized Lunar Expedition Vehicle!)
+  // VEHICLE 2: TITAN-6 HAB ROVER (Large 6-Wheel Pressurized Rover with Oversized Monster Tires!)
   // =========================================================================
-  function createTitan6Vehicle(gl) {
+  function createTitan6Vehicle(gl, withTrailer = false) {
     const b = new GeometryBuilder();
 
-    // Sculpted pressurized aerospace habitat hull (5.2m long, 2.2m wide cabin!)
+    // Sculpted pressurized aerospace habitat hull (5.4m long, 2.2m wide cabin!)
     const habSections = [
-      { z: -2.65, pts: symRing([[0, 0.36], [0.76, 0.40], [0.96, 0.66], [0.84, 1.02], [0, 1.08]]) },
-      { z: -2.05, pts: symRing([[0, 0.12], [0.96, 0.18], [1.14, 0.68], [0.96, 1.62], [0, 1.72]]) },
-      { z: -0.80, pts: symRing([[0, 0.04], [1.02, 0.12], [1.18, 0.74], [1.04, 1.82], [0, 1.92]]) },
-      { z:  1.65, pts: symRing([[0, 0.04], [1.02, 0.12], [1.18, 0.74], [1.04, 1.82], [0, 1.92]]) },
-      { z:  2.45, pts: symRing([[0, 0.18], [0.92, 0.24], [1.08, 0.76], [0.94, 1.68], [0, 1.76]]) },
-      { z:  2.72, pts: symRing([[0, 0.34], [0.78, 0.40], [0.92, 0.78], [0.78, 1.46], [0, 1.54]]) },
+      { z: -2.72, pts: symRing([[0, 0.42], [0.76, 0.46], [0.96, 0.72], [0.84, 1.08], [0, 1.14]]) },
+      { z: -2.10, pts: symRing([[0, 0.16], [0.96, 0.22], [1.14, 0.74], [0.96, 1.68], [0, 1.78]]) },
+      { z: -0.80, pts: symRing([[0, 0.08], [1.02, 0.16], [1.18, 0.80], [1.04, 1.88], [0, 1.98]]) },
+      { z:  1.72, pts: symRing([[0, 0.08], [1.02, 0.16], [1.18, 0.80], [1.04, 1.88], [0, 1.98]]) },
+      { z:  2.52, pts: symRing([[0, 0.22], [0.92, 0.28], [1.08, 0.82], [0.94, 1.74], [0, 1.82]]) },
+      { z:  2.80, pts: symRing([[0, 0.38], [0.78, 0.44], [0.92, 0.84], [0.78, 1.52], [0, 1.60]]) },
     ];
     b.addGeom(makeLoftedBody(habSections), null, MAT_WHITE);
 
     // Panoramic dark tinted forward & side cockpit observation windows
-    b.addGeom(makeBox(1.56, 0.64, 0.08), xform(0, 1.24, -2.24, -0.46), MAT_GLASS);
-    b.addGeom(makeBox(0.08, 0.50, 0.92), xform(-1.08, 1.26, -1.45, 0, 0, -0.14), MAT_GLASS);
-    b.addGeom(makeBox(0.08, 0.50, 0.92), xform( 1.08, 1.26, -1.45, 0, 0,  0.14), MAT_GLASS);
-    // Side lab porthole windows
-    for (const pz of [-0.1, 0.9]) {
-      b.addGeom(makeCylinder(0.24, 0.24, 2.38, 16, true), xform(0, 1.24, pz, 0, 0, Math.PI * 0.5), MAT_GLASS);
-      b.addGeom(makeCylinder(0.29, 0.29, 2.32, 16, true), xform(0, 1.24, pz, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+    b.addGeom(makeBox(1.56, 0.64, 0.08), xform(0, 1.30, -2.30, -0.46), MAT_GLASS);
+    b.addGeom(makeBox(0.08, 0.50, 0.92), xform(-1.08, 1.32, -1.50, 0, 0, -0.14), MAT_GLASS);
+    b.addGeom(makeBox(0.08, 0.50, 0.92), xform( 1.08, 1.32, -1.50, 0, 0,  0.14), MAT_GLASS);
+    for (const pz of [-0.1, 0.95]) {
+      b.addGeom(makeCylinder(0.24, 0.24, 2.38, 16, true), xform(0, 1.30, pz, 0, 0, Math.PI * 0.5), MAT_GLASS);
+      b.addGeom(makeCylinder(0.29, 0.29, 2.32, 16, true), xform(0, 1.30, pz, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
     }
 
-    // Gold Kapton MLI lower thermal skirt, nose bumper shield & rear power module
-    b.addGeom(makeBox(2.08, 0.42, 3.80), xform(0, 0.38, 0.10), MAT_GOLD);
-    b.addGeom(makeBox(1.66, 0.34, 0.52), xform(0, 0.52, -2.42), MAT_GOLD);
-    b.addGeom(makeBox(1.42, 0.96, 0.22), xform(0, 1.02, 2.74), MAT_DARK_MET); // Rear airlock hatch ring
-    b.addGeom(makeBox(0.86, 0.76, 0.16), xform(0, 1.02, 2.82), MAT_WHITE);    // Airlock door
-    // Artemis orange side stripes
-    b.addGeom(makeBox(2.38, 0.12, 3.10), xform(0, 0.76, 0.20), MAT_ORANGE);
+    // Gold Kapton MLI lower thermal skirt, nose bumper shield & rear airlock
+    b.addGeom(makeBox(2.08, 0.42, 3.92), xform(0, 0.44, 0.10), MAT_GOLD);
+    b.addGeom(makeBox(1.66, 0.34, 0.52), xform(0, 0.58, -2.48), MAT_GOLD);
+    b.addGeom(makeBox(1.42, 0.96, 0.22), xform(0, 1.08, 2.82), MAT_DARK_MET);
+    b.addGeom(makeBox(0.86, 0.76, 0.16), xform(0, 1.08, 2.90), MAT_WHITE);
+    b.addGeom(makeBox(2.38, 0.12, 3.20), xform(0, 0.82, 0.20), MAT_ORANGE);
 
-    // ---- HEAVY-DUTY 6x6 UNDERBELLY DETAIL (visible during massive lunar flips!) ----
-    // Twin massive longitudinal titanium frame rails
-    b.addGeom(makeBox(0.22, 0.18, 4.95), xform(-0.56, -0.02, 0.0), MAT_TITAN);
-    b.addGeom(makeBox(0.22, 0.18, 4.95), xform( 0.56, -0.02, 0.0), MAT_TITAN);
-    // 3 heavy cross-axle drive motor housings (Front, Mid, Rear axles!)
-    for (const az of [-2.10, 0.0, 2.10]) {
-      b.addGeom(makeCylinder(0.16, 0.16, 1.72, 12, true), xform(0, 0.0, az, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
-      b.addGeom(makeBox(0.68, 0.22, 0.44), xform(0, -0.04, az), MAT_GOLD); // Thermal axle inverter housing
+    // ---- HEAVY-DUTY 6x6 UNDERBELLY DETAIL ----
+    b.addGeom(makeBox(0.24, 0.20, 5.15), xform(-0.58, 0.02, 0.0), MAT_TITAN);
+    b.addGeom(makeBox(0.24, 0.20, 5.15), xform( 0.58, 0.02, 0.0), MAT_TITAN);
+    for (const az of [-2.35, 0.0, 2.35]) {
+      b.addGeom(makeCylinder(0.18, 0.18, 2.02, 12, true), xform(0, 0.04, az, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      b.addGeom(makeBox(0.74, 0.24, 0.48), xform(0, 0.0, az), MAT_GOLD);
     }
-    // Armored underbelly battery vaults & skid ribs
-    b.addGeom(makeBox(0.92, 0.14, 1.48), xform(0, -0.04, -1.05), MAT_CARBON);
-    b.addGeom(makeBox(0.92, 0.14, 1.48), xform(0, -0.04,  1.05), MAT_CARBON);
-    for (let z = -1.65; z <= 1.65; z += 0.55) {
-      b.addGeom(makeBox(1.48, 0.06, 0.10), xform(0, -0.12, z), MAT_TITAN);
+    b.addGeom(makeBox(0.96, 0.16, 1.62), xform(0, 0.0, -1.16), MAT_CARBON);
+    b.addGeom(makeBox(0.96, 0.16, 1.62), xform(0, 0.0,  1.16), MAT_CARBON);
+    for (let z = -1.80; z <= 1.80; z += 0.60) {
+      b.addGeom(makeBox(1.56, 0.06, 0.10), xform(0, -0.09, z), MAT_TITAN);
     }
-    // Front armored approach skid plate
-    b.addGeom(makeBox(1.45, 0.08, 0.75), xform(0, 0.16, -2.52, -0.48), MAT_TITAN);
+    b.addGeom(makeBox(1.48, 0.08, 0.78), xform(0, 0.22, -2.60, -0.48), MAT_TITAN);
 
-    // Roof utility rack, dual solar arrays, cryo oxygen tanks & light bar
-    b.addGeom(makeBox(1.88, 0.08, 2.85), xform(0, 1.98, 0.35), MAT_DARK_MET);
-    b.addGeom(makeBox(1.76, 0.04, 1.25), xform(0, 2.06, -0.35), MAT_SOLAR);
-    b.addGeom(makeBox(1.76, 0.04, 1.25), xform(0, 2.06,  1.10), MAT_SOLAR);
-    // Pressurized spherical/cylindrical O2/H2 cryo tanks tucked along rear roof edges
-    b.addGeom(makeCylinder(0.22, 0.22, 1.20, 12, true), xform(-0.98, 1.84, 1.25, Math.PI * 0.5), MAT_GOLD);
-    b.addGeom(makeCylinder(0.22, 0.22, 1.20, 12, true), xform( 0.98, 1.84, 1.25, Math.PI * 0.5), MAT_GOLD);
-    // Dish mast
-    b.addGeom(makeCylinder(0.045, 0.055, 0.72, 10), xform(0.68, 2.34, 1.45), MAT_TITAN);
+    // Rear Heavy-Duty Tow Hitch Receiver & Ball Coupler (for Trailer variant!)
+    if (withTrailer) {
+      b.addGeom(makeBox(0.26, 0.14, 0.52), xform(0, 0.24, 2.86), MAT_DARK_MET);
+      b.addGeom(makeSphere(0.11, 10, 12), xform(0, 0.28, 3.08), MAT_CHROME);
+      b.addGeom(makeBox(1.10, 0.12, 0.14), xform(0, 0.24, 2.74), MAT_TITAN);
+    }
 
-    // Heavy front tubular bull-bar & 6 arched dust fenders
-    b.addGeom(makeCylinder(0.05, 0.05, 2.25, 10), xform(0, 0.52, -2.84, 0, 0, Math.PI * 0.5), MAT_TITAN);
-    b.addGeom(makeCylinder(0.04, 0.04, 0.55, 8), xform(-0.78, 0.52, -2.62, Math.PI * 0.5), MAT_TITAN);
-    b.addGeom(makeCylinder(0.04, 0.04, 0.55, 8), xform( 0.78, 0.52, -2.62, Math.PI * 0.5), MAT_TITAN);
-    for (const wz of [-2.10, 0.0, 2.10]) {
+    // Roof utility rack, dual solar arrays, cryo tanks & light bar
+    b.addGeom(makeBox(1.88, 0.08, 2.95), xform(0, 2.04, 0.35), MAT_DARK_MET);
+    b.addGeom(makeBox(1.76, 0.04, 1.28), xform(0, 2.12, -0.35), MAT_SOLAR);
+    b.addGeom(makeBox(1.76, 0.04, 1.28), xform(0, 2.12,  1.12), MAT_SOLAR);
+    b.addGeom(makeCylinder(0.22, 0.22, 1.24, 12, true), xform(-0.98, 1.90, 1.28, Math.PI * 0.5), MAT_GOLD);
+    b.addGeom(makeCylinder(0.22, 0.22, 1.24, 12, true), xform( 0.98, 1.90, 1.28, Math.PI * 0.5), MAT_GOLD);
+    b.addGeom(makeCylinder(0.045, 0.055, 0.72, 10), xform(0.68, 2.40, 1.48), MAT_TITAN);
+
+    // Heavy front tubular bull-bar & 6 wide raised dust fenders sized cleanly for 0.78m monster tires!
+    b.addGeom(makeCylinder(0.055, 0.055, 2.38, 10), xform(0, 0.58, -2.92, 0, 0, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.042, 0.042, 0.58, 8), xform(-0.82, 0.58, -2.68, Math.PI * 0.5), MAT_TITAN);
+    b.addGeom(makeCylinder(0.042, 0.042, 0.58, 8), xform( 0.82, 0.58, -2.68, Math.PI * 0.5), MAT_TITAN);
+    for (const wz of [-2.35, 0.0, 2.35]) {
       for (const sx of [-1, 1]) {
-        const wx = sx * 1.46;
-        b.addGeom(makeBox(0.56, 0.06, 0.92), xform(wx, 0.80, wz), MAT_WHITE);
-        b.addGeom(makeBox(0.56, 0.05, 0.44), xform(wx, 0.68, wz + 0.56, -0.52), MAT_CARBON);
-        b.addGeom(makeBox(0.56, 0.05, 0.44), xform(wx, 0.68, wz - 0.56,  0.52), MAT_CARBON);
+        const wx = sx * 1.66;
+        b.addGeom(makeBox(0.72, 0.065, 1.12), xform(wx, 1.04, wz), MAT_WHITE);
+        b.addGeom(makeBox(0.72, 0.055, 0.54), xform(wx, 0.88, wz + 0.68, -0.52), MAT_CARBON);
+        b.addGeom(makeBox(0.72, 0.055, 0.54), xform(wx, 0.88, wz - 0.68,  0.52), MAT_CARBON);
       }
     }
 
-    // Twin heavy headlights + roof expedition floodlight bar + rear LEDs + amber beacon
+    // Twin heavy headlights + roof floodlight bar + rear LEDs + amber beacon
     for (const hx of [-0.68, 0.68]) {
-      b.addGeom(makeBox(0.32, 0.16, 0.14), xform(hx, 0.62, -2.66), MAT_DARK_MET);
-      b.addGeom(makeBox(0.26, 0.11, 0.04), xform(hx, 0.62, -2.74), MAT_HEADLIGHT);
+      b.addGeom(makeBox(0.34, 0.16, 0.14), xform(hx, 0.68, -2.74), MAT_DARK_MET);
+      b.addGeom(makeBox(0.28, 0.11, 0.04), xform(hx, 0.68, -2.82), MAT_HEADLIGHT);
     }
-    b.addGeom(makeBox(1.42, 0.10, 0.14), xform(0, 1.98, -1.55), MAT_DARK_MET);
-    b.addGeom(makeBox(1.30, 0.07, 0.04), xform(0, 1.98, -1.63), MAT_HEADLIGHT);
+    b.addGeom(makeBox(1.44, 0.10, 0.14), xform(0, 2.04, -1.58), MAT_DARK_MET);
+    b.addGeom(makeBox(1.32, 0.07, 0.04), xform(0, 2.04, -1.66), MAT_HEADLIGHT);
     for (const tx of [-0.74, 0.74]) {
-      b.addGeom(makeBox(0.28, 0.12, 0.06), xform(tx, 0.92, 2.75), MAT_TAILLIGHT);
+      b.addGeom(makeBox(0.30, 0.12, 0.06), xform(tx, 0.98, 2.83), MAT_TAILLIGHT);
     }
-    b.addGeom(makeSphere(0.08, 10, 12), xform(-0.68, 2.16, 1.45), MAT_AMBER);
+    b.addGeom(makeSphere(0.085, 10, 12), xform(-0.68, 2.22, 1.48), MAT_AMBER);
 
-    return {
-      id: 'titan6',
-      name: 'TITAN-6 HAB ROVER (6×6)',
-      shortName: 'TITAN-6 6×6',
-      chassis: createMesh(gl, b.build()),
-      dish: buildDishMesh(gl, 0.56),
-      dishMount: [0.68, 2.72, 1.45],
-      wheel: buildLunarWheelMesh(gl, 0.60, 0.42, false),
-      strut: buildStrutMesh(gl, 0.044),
-      spec: {
-        mass: 780,
-        inertiaInv: [1 / 920, 1 / 1280, 1 / 520],
-        wheelRadius: 0.60,
-        wheelWidth: 0.46,
-        suspRest: 0.84,
-        suspMin: 0.18,
-        suspK: 3400,
-        suspC: 1550,
-        drivePower: 1450, // x6 wheels = 8,700 N normal, 13,200 N boosted!
-        boostPower: 2200,
-        maxSpeed: 26.5,
-        boostSpeed: 36.5,
-        maxSteer: 0.48,
-        colRadius: 2.05,
-        camBack: 9.2,
-        camUp: 3.35,
-        fpvPos: [0.0, 1.54, -1.95],
-        headlights: { x: 0.68, y: 0.68, z: -2.75 },
-        motorPitchScale: 0.78, // Deeper heavy-torque electric whine!
+    // Optional Articulated 4-Wheel Lunar Science & Cryo-Cargo Trailer!
+    let trailerModel = null;
+    let trailerSpec = null;
+    if (withTrailer) {
+      const tb = new GeometryBuilder();
+
+      // Structural flatbed chassis deck & armored underbelly (3.9m long x 2.12m wide)
+      tb.addGeom(makeBox(2.08, 0.22, 3.85), xform(0, 0.28, 0.08), MAT_DARK_MET);
+      tb.addGeom(makeBox(2.16, 0.06, 3.92), xform(0, 0.42, 0.08), MAT_TITAN);
+      // Detailed trailer underbelly (twin ladder rails, gold battery tray, dual axle housings & skid ribs!)
+      tb.addGeom(makeBox(0.20, 0.16, 3.60), xform(-0.56, 0.10, 0.08), MAT_TITAN);
+      tb.addGeom(makeBox(0.20, 0.16, 3.60), xform( 0.56, 0.10, 0.08), MAT_TITAN);
+      tb.addGeom(makeBox(0.92, 0.14, 1.50), xform(0, 0.10, 0.08), MAT_GOLD);
+      for (const tz of [-0.88, 0.94]) {
+        tb.addGeom(makeCylinder(0.15, 0.15, 1.88, 12, true), xform(0, 0.12, tz, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      }
+      for (let z = -1.2; z <= 1.3; z += 0.5) {
+        tb.addGeom(makeBox(1.44, 0.05, 0.08), xform(0, 0.01, z), MAT_TITAN);
+      }
+
+      // A-Frame Titanium Tow Tongue extending forward to ball-hitch coupler at z = -2.95, y = 0.24
+      const leftBar = Mat4.create();
+      Mat4.fromTranslation(leftBar, -0.34, 0.26, -2.36);
+      Mat4.rotateY(leftBar, leftBar, -0.27);
+      Mat4.rotateX(leftBar, leftBar, Math.PI * 0.5);
+      tb.addGeom(makeCylinder(0.058, 0.058, 1.35, 10), leftBar, MAT_TITAN);
+      const rightBar = Mat4.create();
+      Mat4.fromTranslation(rightBar, 0.34, 0.26, -2.36);
+      Mat4.rotateY(rightBar, rightBar, 0.27);
+      Mat4.rotateX(rightBar, rightBar, Math.PI * 0.5);
+      tb.addGeom(makeCylinder(0.058, 0.058, 1.35, 10), rightBar, MAT_TITAN);
+      // Hitch coupler socket housing at exact front pivot (0, 0.24, -2.95)
+      tb.addGeom(makeBox(0.22, 0.16, 0.34), xform(0, 0.26, -2.90), MAT_DARK_MET);
+      tb.addGeom(makeCylinder(0.10, 0.11, 0.16, 12), xform(0, 0.28, -2.95), MAT_CHROME);
+
+      // Cargo Deck Payload 1: Twin Forward Pressurized LOX / LH2 Cryogenic Propellant Tanks
+      for (const sx of [-0.52, 0.52]) {
+        tb.addGeom(makeCylinder(0.42, 0.42, 1.48, 20, true), xform(sx, 0.90, -0.95, Math.PI * 0.5), MAT_WHITE);
+        tb.addGeom(makeCylinder(0.44, 0.44, 0.18, 20, true), xform(sx, 0.90, -0.95, Math.PI * 0.5), MAT_ORANGE);
+        tb.addGeom(makeSphere(0.42, 12, 16), xform(sx, 0.90, -1.68), MAT_WHITE);
+        tb.addGeom(makeSphere(0.42, 12, 16), xform(sx, 0.90, -0.22), MAT_WHITE);
+        // Titanium cradle straps
+        tb.addGeom(makeBox(0.92, 0.12, 0.14), xform(sx, 0.50, -1.30), MAT_DARK_MET);
+        tb.addGeom(makeBox(0.92, 0.12, 0.14), xform(sx, 0.50, -0.60), MAT_DARK_MET);
+      }
+
+      // Cargo Deck Payload 2: Large Gold-Kapton Pressurized Habitat Supply & Power Core Vault
+      tb.addGeom(makeBox(1.78, 1.12, 1.62), xform(0, 1.02, 0.96), MAT_GOLD);
+      tb.addGeom(makeBox(1.86, 0.14, 1.70), xform(0, 1.62, 0.96), MAT_WHITE);
+      // Structural titanium roll-cage frame strapping the cargo vault down
+      for (const cx of [-0.92, 0.92]) {
+        for (const cz of [0.16, 1.76]) {
+          tb.addGeom(makeCylinder(0.04, 0.04, 1.24, 8), xform(cx, 1.04, cz), MAT_TITAN);
+        }
+      }
+      // Folded Deployable Solar Array Wing on top of cargo module
+      tb.addGeom(makeBox(1.68, 0.045, 1.44), xform(0, 1.74, 0.96), MAT_SOLAR);
+
+      // Rear Telemetry Relay Mast, Blinking Amber Beacon & Twin Crimson LED Tail Lights
+      tb.addGeom(makeCylinder(0.035, 0.042, 0.95, 8), xform(-0.76, 2.08, 1.68), MAT_TITAN);
+      tb.addGeom(makeSphere(0.085, 10, 12), xform(-0.76, 2.58, 1.68), MAT_AMBER);
+      for (const tx of [-0.74, 0.74]) {
+        tb.addGeom(makeBox(0.38, 0.12, 0.06), xform(tx, 0.44, 2.04), MAT_TAILLIGHT);
+      }
+
+      // 4 Arched Dust Fenders over Trailer Tandem Axle Wheels
+      for (const tz of [-0.88, 0.94]) {
+        for (const sx of [-1, 1]) {
+          const wx = sx * 1.56;
+          tb.addGeom(makeBox(0.62, 0.055, 0.98), xform(wx, 0.94, tz), MAT_WHITE);
+          tb.addGeom(makeBox(0.62, 0.05, 0.46), xform(wx, 0.80, tz + 0.58, -0.52), MAT_CARBON);
+          tb.addGeom(makeBox(0.62, 0.05, 0.46), xform(wx, 0.80, tz - 0.58,  0.52), MAT_CARBON);
+        }
+      }
+
+      trailerModel = {
+        chassis: createMesh(gl, tb.build()),
+        wheel: buildLunarWheelMesh(gl, 0.68, 0.48, false),
+        strut: buildStrutMesh(gl, 0.042),
+      };
+
+      trailerSpec = {
+        mass: 520,
+        inertiaInv: [1 / 640, 1 / 820, 1 / 380],
+        wheelRadius: 0.68,
+        wheelWidth: 0.50,
+        suspRest: 0.82,
+        suspMin: 0.20,
+        suspK: 2900,
+        suspC: 1350,
+        tractorHitchLocal: [0, 0.26, 3.08],   // Rear tow ball on Titan-6 tractor
+        trailerHitchLocal: [0, 0.26, -2.95],  // Front tongue coupler on cargo trailer
         mounts: [
-          { name: 'FL', x: -1.46, y: 0.22, z: -2.10, steerMode: 1,  side: -1, innerX: -0.82, upperY: 0.58 },
-          { name: 'FR', x:  1.46, y: 0.22, z: -2.10, steerMode: 1,  side:  1, innerX:  0.82, upperY: 0.58 },
-          { name: 'ML', x: -1.46, y: 0.22, z:  0.00, steerMode: 0,  side: -1, innerX: -0.82, upperY: 0.58 },
-          { name: 'MR', x:  1.46, y: 0.22, z:  0.00, steerMode: 0,  side:  1, innerX:  0.82, upperY: 0.58 },
-          { name: 'RL', x: -1.46, y: 0.22, z:  2.10, steerMode: -1, side: -1, innerX: -0.82, upperY: 0.58 },
-          { name: 'RR', x:  1.46, y: 0.22, z:  2.10, steerMode: -1, side:  1, innerX:  0.82, upperY: 0.58 },
+          { name: 'TFL', x: -1.56, y: 0.24, z: -0.88, side: -1, innerX: -0.88, upperY: 0.54 },
+          { name: 'TFR', x:  1.56, y: 0.24, z: -0.88, side:  1, innerX:  0.88, upperY: 0.54 },
+          { name: 'TRL', x: -1.56, y: 0.24, z:  0.94, side: -1, innerX: -0.88, upperY: 0.54 },
+          { name: 'TRR', x:  1.56, y: 0.24, z:  0.94, side:  1, innerX:  0.88, upperY: 0.54 },
         ],
         bodyColliders: [
-          [-0.96, -0.08, -2.45], [0.96, -0.08, -2.45], [-0.96, -0.08, 2.45], [0.96, -0.08, 2.45],
-          [-0.96,  1.96, -1.60], [0.96,  1.96, -1.60], [-0.96,  1.96, 1.85], [0.96,  1.96, 1.85],
+          [-0.96, 0.0, -1.80], [0.96, 0.0, -1.80], [-0.96, 0.0, 1.95], [0.96, 0.0, 1.95],
+          [-0.86, 1.72, 0.20], [0.86, 1.72, 0.20], [-0.86, 1.72, 1.72], [0.86, 1.72, 1.72],
+        ],
+      };
+    }
+
+    return {
+      id: withTrailer ? 'titan6_trailer' : 'titan6',
+      name: withTrailer ? 'TITAN-6 HAULER + TRAILER (10×6)' : 'TITAN-6 HAB ROVER (6×6)',
+      shortName: withTrailer ? 'TITAN-6 + TRAILER' : 'TITAN-6 6×6',
+      chassis: createMesh(gl, b.build()),
+      dish: buildDishMesh(gl, 0.58),
+      dishMount: [0.68, 2.78, 1.48],
+      wheel: buildLunarWheelMesh(gl, 0.78, 0.56, false), // Massive 1.56m-tall monster lunar tires!
+      strut: buildStrutMesh(gl, 0.052),
+      trailer: trailerModel,
+      spec: {
+        mass: 840,
+        inertiaInv: [1 / 1050, 1 / 1450, 1 / 580],
+        wheelRadius: 0.78,
+        wheelWidth: 0.58,
+        suspRest: 0.96,
+        suspMin: 0.24,
+        suspK: 3800,
+        suspC: 1750,
+        drivePower: withTrailer ? 1980 : 1620, // Extra hauling torque for the 10-wheel road train!
+        boostPower: withTrailer ? 2950 : 2450,
+        maxSpeed: withTrailer ? 26.0 : 27.5,
+        boostSpeed: withTrailer ? 36.0 : 38.0,
+        maxSteer: 0.48,
+        colRadius: 2.25,
+        camBack: withTrailer ? 12.6 : 9.8,
+        camUp: withTrailer ? 4.2 : 3.55,
+        fpvPos: [0.0, 1.60, -2.02],
+        headlights: { x: 0.68, y: 0.74, z: -2.84 },
+        motorPitchScale: withTrailer ? 0.70 : 0.76,
+        trailer: trailerSpec,
+        mounts: [
+          { name: 'FL', x: -1.66, y: 0.28, z: -2.35, steerMode: 1,  side: -1, innerX: -0.88, upperY: 0.66 },
+          { name: 'FR', x:  1.66, y: 0.28, z: -2.35, steerMode: 1,  side:  1, innerX:  0.88, upperY: 0.66 },
+          { name: 'ML', x: -1.66, y: 0.28, z:  0.00, steerMode: 0,  side: -1, innerX: -0.88, upperY: 0.66 },
+          { name: 'MR', x:  1.66, y: 0.28, z:  0.00, steerMode: 0,  side:  1, innerX:  0.88, upperY: 0.66 },
+          { name: 'RL', x: -1.66, y: 0.28, z:  2.35, steerMode: -1, side: -1, innerX: -0.88, upperY: 0.66 },
+          { name: 'RR', x:  1.66, y: 0.28, z:  2.35, steerMode: -1, side:  1, innerX:  0.88, upperY: 0.66 },
+        ],
+        bodyColliders: [
+          [-0.98, -0.04, -2.52], [0.98, -0.04, -2.52], [-0.98, -0.04, 2.52], [0.98, -0.04, 2.52],
+          [-0.98,  2.02, -1.62], [0.98,  2.02, -1.62], [-0.98,  2.02, 1.90], [0.98,  2.02, 1.90],
         ],
       },
     };
@@ -655,8 +761,9 @@ window.LunarSim = window.LunarSim || {};
   function createVehicleCatalog(gl) {
     return [
       createSelene4Vehicle(gl),
-      createTitan6Vehicle(gl),
+      createTitan6Vehicle(gl, false),
       createRoadsterVehicle(gl),
+      createTitan6Vehicle(gl, true),
     ];
   }
 

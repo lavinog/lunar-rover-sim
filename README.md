@@ -4,8 +4,8 @@ A zero-dependency, photorealistic 3D lunar rover simulator built in pure WebGL2,
 
 ## Features
 - **Zero 3rd-party dependencies** — open `index.html` directly in any modern browser.
-- **3 Playable Vehicles** — **SELENE-IV LTV (4×4)** lunar buggy, **TITAN-6 HAB ROVER (6×6)** pressurized 6-wheel expedition rover, and **TESLA ROADSTER (SpaceX Edition)** with Midnight Cherry metallic clearcoat paint, glass canopy, rear diffuser, and cold-gas overdrive thrusters.
-- **LRO Orbital Satellite Map** — Interactive shaded orbital map with smooth click-drag panning, zoom, live rover trail/heading, geological landmarks, and double-click vehicle deployment.
+- **4 Playable Vehicles** — **SELENE-IV LTV (4×4)** lunar buggy, **TITAN-6 HAB ROVER (6×6)** pressurized 6-wheel expedition rover with oversized monster tires, **TESLA ROADSTER (SpaceX Edition)** with Midnight Cherry metallic clearcoat paint and cold-gas overdrive thrusters, and **TITAN-6 HAULER + TRAILER (10×6)** with a physically articulated 4-wheel lunar cargo trailer.
+- **Diverse Lunar Topography & Orbital Satellite Map** — Multi-scale craters, Hadley Rille canyon, distant Apennine mountain ridges, and smooth lava-flooded flat lunar mare basins, all viewable on an interactive LRO satellite map with click-drag panning, zoom, live rover trail/heading, and double-click vehicle deployment.
 - **Photorealistic Lunar Visuals** — Lommel-Seeliger + opposition surge regolith BRDF, 2048×2048 directional shadow maps, object-space locked crinkled gold Kapton MLI foil, detailed vehicle underbodies, persistent dynamic tire tracks, full 1°–89° elevation & 360° azimuth Sun controls, HDR bloom + ACES filmic tone mapping, and a 3D Earth with live phase lighting.
 - **Realistic Lunar Physics ($g = 1.625\text{ m/s}^2$)** — 6-DOF rigid-body dynamics, independent 4-wheel and 6-wheel progressive suspension, high-speed overdrive jumps, mid-air cold-gas RCS attitude control, and live jump telemetry.
 - **Persistent Dark Ballistic Lunar Dust** — GPU-instanced drag-free parabolic Apollo "rooster-tail" plumes (up to 18,000 particles) that remain airborne until impacting the lunar surface.
@@ -15,7 +15,7 @@ A zero-dependency, photorealistic 3D lunar rover simulator built in pure WebGL2,
 - `W` `A` `S` `D` / Arrow Keys — Drive & steer (mid-air RCS pitch/roll when airborne)
 - `Shift` — Overdrive Boost (SpaceX cold-gas booster on Tesla Roadster)
 - `Space` — Drift / Handbrake
-- `1` / `2` / `3` or `V` — Switch Vehicle (`Selene-IV 4×4`, `Titan-6 6×6`, `Tesla Roadster`)
+- `1` / `2` / `3` / `4` or `V` — Switch Vehicle (`Selene-IV 4×4`, `Titan-6 6×6`, `Tesla Roadster`, `Titan-6 + Trailer`)
 - `Tab` / `N` — Toggle LRO Orbital Satellite Map (drag to pan, scroll to zoom, double-click to deploy)
 - `[` / `]` and `;` / `'` — Adjust Sun Elevation (`1°–89°`) & Azimuth (`-180°–+180°`)
 - `C` — Cycle Camera (`Chase`, `Rooster-Tail Cam`, `Mastcam FPV`, `Free Orbit`)

@@ -17,6 +17,59 @@ window.LunarSim = window.LunarSim || {};
     { x: 56, z: -48, r: 16, depth: 3.8, rim: 1.5, peak: 0.0 },
   ];
 
+  // Curated smooth lava-flooded flat lunar mare basins (occasional flat plains!)
+  const FLAT_BASINS = [
+    { x: -145, z: -72, r: 68, level: -1.8 }, // Western Mare Speed Flat
+    { x:  155, z:  42, r: 78, level:  0.6 }, // Eastern Tranquility Flat
+    { x:  -95, z: 165, r: 72, level: -0.9 }, // Southern Basalt Plain
+  ];
+
+  // Smooth [0..1] flatness mask combining curated flat basins + occasional procedural lunar mare flats
+  function getFlatness(x, z) {
+    let flat = 0;
+    let level = 0;
+    // Occasional broad procedural flat maria patches across the entire infinite Moon
+    const nFlat = fbm2D(x * 0.00145 - 8.5, z * 0.00145 + 14.2, 2);
+    const procFlat = smoothstep(0.18, 0.34, nFlat);
+    if (procFlat > 0) {
+      flat = procFlat * 0.90;
+      level = -1.2;
+    }
+    // Curated flat basins near landing sector
+    for (let i = 0; i < FLAT_BASINS.length; i++) {
+      const b = FLAT_BASINS[i];
+      const dx = x - b.x, dz = z - b.z;
+      const d2 = dx * dx + dz * dz;
+      const outer = b.r * 1.45;
+      if (d2 < outer * outer) {
+        const d = Math.sqrt(d2);
+        const m = 1.0 - smoothstep(b.r * 0.65, outer, d);
+        if (m > flat) {
+          flat = m;
+          level = b.level;
+        }
+      }
+    }
+    return { flat, level };
+  }
+
+  // Fast scalar flatness value (zero-allocation for hot loops)
+  function evalFlatnessMask(x, z) {
+    const nFlat = fbm2D(x * 0.00145 - 8.5, z * 0.00145 + 14.2, 2);
+    let flat = nFlat > 0.18 ? smoothstep(0.18, 0.34, nFlat) * 0.90 : 0;
+    for (let i = 0; i < FLAT_BASINS.length; i++) {
+      const b = FLAT_BASINS[i];
+      const dx = x - b.x, dz = z - b.z;
+      const outer = b.r * 1.45;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < outer * outer) {
+        const m = 1.0 - smoothstep(b.r * 0.65, outer, Math.sqrt(d2));
+        if (m > flat) flat = m;
+      }
+    }
+    return flat;
+  }
+
   // Fast impact crater profile evaluation
   function craterProfile(d, invR, depth, rimHeight, peakHeight) {
     const nr = d * invR;
@@ -138,7 +191,9 @@ window.LunarSim = window.LunarSim || {};
 
     const padFlat = distFromOrigin < 48 ? smoothstep(14, 48, distFromOrigin) : 1.0;
     const microFlat = distFromOrigin < 20 ? smoothstep(6, 20, distFromOrigin) : 1.0;
-    let h = (maria + meso) * padFlat + micro * microFlat + mountains;
+    const flatMask = evalFlatnessMask(x, z);
+    const reliefScale = 1.0 - flatMask * 0.94;
+    let h = ((maria + meso) * padFlat * reliefScale) + micro * microFlat * (1.0 - flatMask * 0.78) + mountains * (1.0 - flatMask * 0.85);
 
     for (let i = 0; i < HERO_CRATERS.length; i++) {
       const c = HERO_CRATERS[i];
@@ -151,10 +206,13 @@ window.LunarSim = window.LunarSim || {};
     }
 
     h += sampleLunarRille(x, z);
-    h += sampleProceduralCratersHeight(x, z, 150, 18, 48, 0.55);
-    if (distFromOrigin > 16) {
-      const smallMask = distFromOrigin < 36 ? smoothstep(16, 36, distFromOrigin) : 1.0;
-      h += sampleProceduralCratersHeight(x, z, 42, 3.5, 11, 0.48) * smallMask;
+    if (flatMask < 0.88) {
+      const craterScale = 1.0 - flatMask * 0.88;
+      h += sampleProceduralCratersHeight(x, z, 150, 18, 48, 0.55) * craterScale;
+      if (distFromOrigin > 16) {
+        const smallMask = distFromOrigin < 36 ? smoothstep(16, 36, distFromOrigin) : 1.0;
+        h += sampleProceduralCratersHeight(x, z, 42, 3.5, 11, 0.48) * smallMask * craterScale;
+      }
     }
     return h;
   }
@@ -247,11 +305,14 @@ window.LunarSim = window.LunarSim || {};
 
         const padFlat = distFromOrigin < 48 ? smoothstep(14, 48, distFromOrigin) : 1.0;
         const microFlat = includeMicro ? (distFromOrigin < 20 ? smoothstep(6, 20, distFromOrigin) : 1.0) : 0;
-        let h = (maria + meso) * padFlat + micro * microFlat + mountains;
+        const flatMask = evalFlatnessMask(wx, wz);
+        const reliefScale = 1.0 - flatMask * 0.94;
+        let h = ((maria + meso) * padFlat * reliefScale) + micro * microFlat * (1.0 - flatMask * 0.78) + mountains * (1.0 - flatMask * 0.85);
 
         if (rilleCouldHit) h += sampleLunarRille(wx, wz);
 
         const smallMask = distFromOrigin < 36 ? (distFromOrigin > 16 ? smoothstep(16, 36, distFromOrigin) : 0) : 1.0;
+        const procCraterScale = flatMask < 0.88 ? (1.0 - flatMask * 0.88) : 0.0;
         for (let k = 0; k < nCraters; k++) {
           const c = craters[k];
           const dx = wx - c.x;
@@ -259,7 +320,8 @@ window.LunarSim = window.LunarSim || {};
           const d2 = dx * dx + dz * dz;
           if (d2 < c.maxD2) {
             const dh = craterProfile(Math.sqrt(d2), c.invR, c.depth, c.rim, c.peak);
-            h += c.small ? dh * smallMask : dh;
+            if (c.isHero) h += dh;
+            else if (procCraterScale > 0) h += (c.small ? dh * smallMask : dh) * procCraterScale;
           }
         }
         padH[rowOff + pi] = h;
@@ -453,6 +515,7 @@ window.LunarSim = window.LunarSim || {};
         const wz = (cz + rng()) * CHUNK_SIZE;
         if (wx * wx + wz * wz < 24 * 24) continue;
         if (Math.abs(wx - 4) < 12 && wz < 5 && wz > -72) continue;
+        if (evalFlatnessMask(wx, wz) > 0.55) continue; // Keep smooth flat basalt plains clear of big boulders!
 
         const wy = getHeight(wx, wz);
         const r = 0.28 + Math.pow(rng(), 2.3) * 2.2;

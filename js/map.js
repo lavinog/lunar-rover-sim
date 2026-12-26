@@ -18,6 +18,8 @@ window.LunarSim = window.LunarSim || {};
     { name: 'SELENE-IV LANDER', x: 16.5, z: -14, color: '#f9c861' },
     { name: 'LAUNCH CRATER', x: 14, z: -88, color: '#38e8ff' },
     { name: 'HADLEY RILLE', x: 0, z: -195, color: '#38e8ff' },
+    { name: 'MARE SPEED FLAT', x: -145, z: -72, color: '#72ffbc' },
+    { name: 'TRANQUILITY FLAT', x: 155, z: 42, color: '#72ffbc' },
     { name: 'TYCHO PEAK CRATER', x: 142, z: -155, color: '#e2ecfa' },
     { name: 'NORTHERN CALDERA', x: -35, z: -310, color: '#e2ecfa' },
   ];

@@ -144,6 +144,24 @@ window.LunarSim = window.LunarSim || {};
           this.spawn(px, py, pz, vx, vy * 0.92, vz, 28.0, s0, s1, alpha, shade, 0.0);
         }
       }
+
+      // Subtle low-lying submerged tire sidewall dust bow-wave (blends tire submersion right into the regolith!)
+      if (speed > 1.0 && Math.random() < clamp(dt * 42.0, 0.15, 0.85)) {
+        for (const flank of [-1, 1]) {
+          const fx = contactPos[0] + sx * flank * (wheelWidth * 0.54) - bx * (Math.random() * 0.18);
+          const fy = contactPos[1] + 0.03 + Math.random() * 0.06;
+          const fz = contactPos[2] + sz * flank * (wheelWidth * 0.54) - bz * (Math.random() * 0.18);
+          const push = (0.45 + Math.random() * 0.85) * clamp(speed / 12.0, 0.4, 1.5);
+          this.spawn(
+            fx, fy, fz,
+            roverVel[0] * 0.25 + sx * flank * push,
+            0.35 + Math.random() * 0.55,
+            roverVel[2] * 0.25 + sz * flank * push,
+            10.0, 0.12 + Math.random() * 0.08, 0.32 + Math.random() * 0.16,
+            0.52, 0.44 + Math.random() * 0.28, 0.0
+          );
+        }
+      }
     }
 
     // Dramatic Radial Ballistic Ejecta Curtain when landing from a lunar jump!

@@ -464,6 +464,83 @@ window.LunarSim = window.LunarSim || {};
     return { positions, normals, uvs, indices };
   }
 
+  // Surface of revolution around the X-axis (wheel axle!) from ordered profile [[x, r], ...]
+  // Going from -X -> +X over the outer profile produces 100% outward CCW winding & smooth/creased normals!
+  // Duplicate an adjacent [x, r] point in the profile to create a crisp machined bevel/crease.
+  function makeLatheX(profile, segs = 36) {
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+    const nP = profile.length;
+    const stride = segs + 1;
+
+    // Precompute arc-length V coordinates and profile segment normals (nx, nr)
+    const arcV = new Float32Array(nP);
+    let totalArc = 0;
+    for (let p = 1; p < nP; p++) {
+      totalArc += Math.hypot(profile[p][0] - profile[p - 1][0], profile[p][1] - profile[p - 1][1]);
+      arcV[p] = totalArc;
+    }
+    const invArc = totalArc > 1e-6 ? 1.0 / totalArc : 1.0;
+
+    // Segment normals: for dp = (dx, dr), outward normal in (x, r) plane is (-dr, dx)
+    const segNx = new Float32Array(nP - 1);
+    const segNr = new Float32Array(nP - 1);
+    const segValid = new Uint8Array(nP - 1);
+    for (let p = 0; p < nP - 1; p++) {
+      const dx = profile[p + 1][0] - profile[p][0];
+      const dr = profile[p + 1][1] - profile[p][1];
+      const len = Math.hypot(dx, dr);
+      if (len > 1e-5) {
+        segNx[p] = -dr / len;
+        segNr[p] = dx / len;
+        segValid[p] = 1;
+      }
+    }
+
+    // Vertex profile normals (averaged across adjacent valid segments; crease breaks automatically on duplicate points!)
+    const vertNx = new Float32Array(nP);
+    const vertNr = new Float32Array(nP);
+    for (let p = 0; p < nP; p++) {
+      let nx = 0, nr = 0;
+      if (p > 0 && segValid[p - 1]) { nx += segNx[p - 1]; nr += segNr[p - 1]; }
+      if (p < nP - 1 && segValid[p]) { nx += segNx[p]; nr += segNr[p]; }
+      const l = Math.hypot(nx, nr) || 1;
+      vertNx[p] = nx / l;
+      vertNr[p] = nr / l;
+    }
+
+    for (let p = 0; p < nP; p++) {
+      const x = profile[p][0];
+      const r = profile[p][1];
+      const v = arcV[p] * invArc;
+      const pnx = vertNx[p];
+      const pnr = vertNr[p];
+      for (let s = 0; s <= segs; s++) {
+        const u = s / segs;
+        const a = u * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        positions.push(x, ca * r, sa * r);
+        normals.push(pnx, ca * pnr, sa * pnr);
+        uvs.push(u, v);
+      }
+    }
+
+    for (let p = 0; p < nP - 1; p++) {
+      if (!segValid[p]) continue; // Skip zero-area crease bridges
+      for (let s = 0; s < segs; s++) {
+        const i0 = p * stride + s;
+        const i1 = i0 + 1;
+        const i2 = i0 + stride;
+        const i3 = i2 + 1;
+        indices.push(i0, i1, i2, i1, i3, i2);
+      }
+    }
+
+    return { positions, normals, uvs, indices };
+  }
+
   // ---- Framebuffer Helpers ----
   function createShadowFBO(gl, size = 2048) {
     const fbo = gl.createFramebuffer();
@@ -537,6 +614,7 @@ window.LunarSim = window.LunarSim || {};
     makeDish,
     makeRock,
     makeLoftedBody,
+    makeLatheX,
     createShadowFBO,
     createColorFBO,
   };

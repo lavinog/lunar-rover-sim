@@ -5,7 +5,7 @@ window.LunarSim = window.LunarSim || {};
   'use strict';
 
   const { Mat4 } = NS.Math;
-  const { GeometryBuilder, makeBox, makeCylinder, makeSphere, makeDish, makeLoftedBody, createMesh } = NS.GL;
+  const { GeometryBuilder, makeBox, makeCylinder, makeSphere, makeDish, makeLoftedBody, makeLatheX, createMesh } = NS.GL;
 
   function xform(tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
     const m = Mat4.create();
@@ -54,40 +54,190 @@ window.LunarSim = window.LunarSim || {};
     return ring;
   }
 
-  // Shared detailed lunar mesh wheel generator (customizable radius & width)
+  // Detailed Sculpted Wheel & Rim Builder (contoured toroidal tires, deep-dish machined rims, bolts, rotors & tread lugs!)
   function buildLunarWheelMesh(gl, radius, width, isSportAlloy = false) {
     const wB = new GeometryBuilder();
     const hw = width * 0.5;
+
     if (isSportAlloy) {
-      // Low-profile wide supercar lunar-grip tire + 10-spoke turbine alloy rim + red brake rotor/caliper
-      wB.addGeom(makeCylinder(radius, radius, width, 32, false), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_TIRE);
-      // Chamfered tire sidewalls
-      wB.addGeom(makeCylinder(radius * 0.72, radius, 0.04, 28, true), xform(hw - 0.01, 0, 0, 0, 0, Math.PI * 0.5), MAT_CARBON);
-      wB.addGeom(makeCylinder(radius, radius * 0.72, 0.04, 28, true), xform(-hw + 0.01, 0, 0, 0, 0, Math.PI * 0.5), MAT_CARBON);
-      // Inner brake disc & dark alloy barrel
-      wB.addGeom(makeCylinder(radius * 0.68, radius * 0.68, width * 0.78, 24, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
-      // Bright silver aerodynamic center hub + brake caliper accent
-      wB.addGeom(makeCylinder(radius * 0.22, radius * 0.22, width * 0.94, 16, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_CHROME);
-      wB.addGeom(makeBox(0.09, radius * 0.34, radius * 0.24), xform(0, radius * 0.34, 0.06), MAT_CALIPER);
-      // 10 directional turbine alloy spokes on both faces
+      // ---- TESLA ROADSTER FORGED AERO TURBINE WHEEL & LOW-PROFILE PERFORMANCE TIRE ----
+      const rRim = radius * 0.72;
+      const rLip = radius * 0.75;
+      const rShoulder = radius * 0.96;
+
+      // 1. Contoured rounded wide low-profile supercar tire (bulged sidewalls + smooth shoulders!)
+      const tireProfile = [
+        [-hw * 0.86, rRim * 0.96],
+        [-hw * 0.98, rRim + (radius - rRim) * 0.34],
+        [-hw * 1.02, rRim + (radius - rRim) * 0.68],
+        [-hw * 0.94, rShoulder],
+        [-hw * 0.76, radius * 0.995],
+        [-hw * 0.40, radius],
+        [ 0.0,       radius * 1.004],
+        [ hw * 0.40, radius],
+        [ hw * 0.76, radius * 0.995],
+        [ hw * 0.94, rShoulder],
+        [ hw * 1.02, rRim + (radius - rRim) * 0.68],
+        [ hw * 0.98, rRim + (radius - rRim) * 0.34],
+        [ hw * 0.86, rRim * 0.96],
+      ];
+      wB.addGeom(makeLatheX(tireProfile, 36), null, MAT_DARK_TIRE);
+
+      // 2. Stepped polished machined chrome/alloy outer rim flange (both inner & outer lip!)
+      const rimLipProfile = [
+        [-hw * 0.91, rRim * 0.86],
+        [-hw * 0.94, rRim * 0.96],
+        [-hw * 0.94, rRim * 0.96], // sharp machined crease
+        [-hw * 0.90, rLip],
+        [-hw * 0.80, rLip],
+        [-hw * 0.80, rLip],
+        [-hw * 0.76, rRim * 0.88],
+        [ hw * 0.76, rRim * 0.88],
+        [ hw * 0.80, rLip],
+        [ hw * 0.80, rLip],
+        [ hw * 0.90, rLip],
+        [ hw * 0.94, rRim * 0.96],
+        [ hw * 0.94, rRim * 0.96],
+        [ hw * 0.91, rRim * 0.86],
+      ];
+      wB.addGeom(makeLatheX(rimLipProfile, 36), null, MAT_CHROME);
+
+      // 3. Recessed dark gunmetal inner rim barrel & center dish
+      const barrelProfile = [
+        [-hw * 0.76, rRim * 0.88],
+        [-hw * 0.76, rRim * 0.88],
+        [-hw * 0.32, rRim * 0.84],
+        [ hw * 0.32, rRim * 0.84],
+        [ hw * 0.76, rRim * 0.88],
+      ];
+      wB.addGeom(makeLatheX(barrelProfile, 32), null, MAT_DARK_MET);
+
+      // 4. Ventilated cross-drilled steel brake rotor disc + bold crimson multi-piston Brembo caliper
+      wB.addGeom(makeCylinder(rRim * 0.78, rRim * 0.78, 0.045, 28, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_TITAN);
+      wB.addGeom(makeBox(0.11, rRim * 0.38, rRim * 0.24), xform(0.02, rRim * 0.56, 0.08), MAT_CALIPER);
+      wB.addGeom(makeBox(0.11, rRim * 0.38, rRim * 0.24), xform(-0.02, rRim * 0.56, 0.08), MAT_CALIPER);
+
+      // 5. Recessed center hub & brushed alloy center cap + 5 chrome lug bolts on both faces
+      wB.addGeom(makeCylinder(rRim * 0.28, rRim * 0.28, width * 0.82, 20, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      wB.addGeom(makeCylinder(rRim * 0.14, rRim * 0.14, width * 0.88, 16, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_CHROME);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const lr = rRim * 0.20;
+        wB.addGeom(makeCylinder(0.015, 0.015, width * 0.88, 6, true), xform(0, Math.cos(a) * lr, Math.sin(a) * lr, 0, 0, Math.PI * 0.5), MAT_CHROME);
+      }
+
+      // 6. 10 Sculpted Angled Forged Turbine Alloy Spokes (sweeping outward into the rim lip!)
+      const spokeLen = rRim * 0.70;
+      const spokeMid = rRim * 0.54;
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
-        wB.addGeom(makeBox(0.035, radius * 1.32, 0.045), xform(hw - 0.025, 0, 0, a), MAT_CHROME);
-        wB.addGeom(makeBox(0.035, radius * 1.32, 0.045), xform(-hw + 0.025, 0, 0, a), MAT_CHROME);
+        const ca = Math.cos(a), sa = Math.sin(a);
+        for (const side of [-1, 1]) {
+          // Slight dish taper (angled from recessed hub out to outer lip) + turbine twist
+          const m = Mat4.create();
+          Mat4.fromTranslation(m, side * (hw * 0.62), ca * spokeMid, sa * spokeMid);
+          Mat4.rotateX(m, m, a + 0.16);
+          Mat4.rotateZ(m, m, -side * 0.16);
+          wB.addGeom(makeBox(0.032, spokeLen, 0.036), m, MAT_CHROME);
+        }
       }
     } else {
-      // Woven titanium chevron lunar tire + gold thermal hub motor + heavy-duty spokes
-      wB.addGeom(makeCylinder(radius, radius, width, 30, false), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_TIRE);
-      wB.addGeom(makeCylinder(radius * 0.74, radius * 0.98, 0.055, 24, true), xform(hw - 0.01, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
-      wB.addGeom(makeCylinder(radius * 0.98, radius * 0.74, 0.055, 24, true), xform(-hw + 0.01, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
-      wB.addGeom(makeCylinder(radius * 0.40, radius * 0.40, width * 1.08, 18, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_GOLD);
-      wB.addGeom(makeCylinder(radius * 0.18, radius * 0.18, width * 1.16, 12, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_TITAN);
+      // ---- NASA / ARTEMIS CONTOURED LUNAR WIRE-MESH TIRE + DEEP-DISH TITANIUM BEADLOCK RIM ----
+      const rRim = radius * 0.62;
+      const rBead = radius * 0.67;
+      const rShoulder = radius * 0.94;
+
+      // 1. Contoured bulged toroidal lunar wire-mesh tire profile (rounded off-road crown & sidewalls!)
+      const tireProfile = [
+        [-hw * 0.82, rRim * 0.96],
+        [-hw * 0.98, rRim + (radius - rRim) * 0.30],
+        [-hw * 1.04, rRim + (radius - rRim) * 0.64],
+        [-hw * 0.96, rShoulder],
+        [-hw * 0.78, radius * 0.99],
+        [-hw * 0.42, radius],
+        [ 0.0,       radius * 1.01],
+        [ hw * 0.42, radius],
+        [ hw * 0.78, radius * 0.99],
+        [ hw * 0.96, rShoulder],
+        [ hw * 1.04, rRim + (radius - rRim) * 0.64],
+        [ hw * 0.98, rRim + (radius - rRim) * 0.30],
+        [ hw * 0.82, rRim * 0.96],
+      ];
+      wB.addGeom(makeLatheX(tireProfile, 36), null, MAT_TIRE);
+
+      // 2. 22 Chunky 3D Chevron Lunar Grouser Tread Cleats around the tire crown (real tactile silhouette!)
+      const numCleats = 22;
+      for (let i = 0; i < numCleats; i++) {
+        const a = (i / numCleats) * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const cleatR = radius * 1.012;
+        // Left & right angled herringbone grouser bars
+        for (const side of [-1, 1]) {
+          const m = Mat4.create();
+          Mat4.fromTranslation(m, side * (hw * 0.38), ca * cleatR, sa * cleatR);
+          Mat4.rotateX(m, m, a);
+          Mat4.rotateY(m, m, side * 0.32);
+          wB.addGeom(makeBox(hw * 0.72, 0.026, 0.044), m, MAT_DARK_MET);
+        }
+      }
+
+      // 3. Heavy-Duty Machined Titanium Beadlock Rim Flange & Deep-Dish Stepped Outer Ring
+      const beadProfile = [
+        [-hw * 0.88, rRim * 0.82],
+        [-hw * 0.92, rRim * 0.96],
+        [-hw * 0.92, rRim * 0.96],
+        [-hw * 0.88, rBead],
+        [-hw * 0.74, rBead],
+        [-hw * 0.74, rBead],
+        [-hw * 0.68, rRim * 0.85],
+        [-hw * 0.38, rRim * 0.78],
+        [ hw * 0.38, rRim * 0.78],
+        [ hw * 0.68, rRim * 0.85],
+        [ hw * 0.74, rBead],
+        [ hw * 0.74, rBead],
+        [ hw * 0.88, rBead],
+        [ hw * 0.92, rRim * 0.96],
+        [ hw * 0.92, rRim * 0.96],
+        [ hw * 0.88, rRim * 0.82],
+      ];
+      wB.addGeom(makeLatheX(beadProfile, 32), null, MAT_TITAN);
+
+      // 4. Inner Recessed Structural Rim Web + Gold Kapton Hub-Motor Drum + Bolted Center Cap
+      wB.addGeom(makeCylinder(rRim * 0.78, rRim * 0.78, width * 0.36, 24, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      wB.addGeom(makeCylinder(rRim * 0.48, rRim * 0.48, width * 0.86, 20, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_GOLD);
+      wB.addGeom(makeCylinder(rRim * 0.24, rRim * 0.24, width * 0.96, 14, true), xform(0, 0, 0, 0, 0, Math.PI * 0.5), MAT_TITAN);
+
+      // 5. 12 Machined Perimeter Beadlock Bolts around the outer rim ring + 6 center hub lug nuts!
+      const boltR = (rRim * 0.90 + rBead) * 0.5;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        wB.addGeom(makeCylinder(0.014, 0.014, width * 0.95, 6, true), xform(0, ca * boltR, sa * boltR, 0, 0, Math.PI * 0.5), MAT_CHROME);
+      }
+      const lugR = rRim * 0.34;
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        wB.addGeom(makeBox(0.055, radius * 1.48, 0.068), xform(hw - 0.03, 0, 0, a), MAT_TITAN);
-        wB.addGeom(makeBox(0.055, radius * 1.48, 0.068), xform(-hw + 0.03, 0, 0, a), MAT_TITAN);
+        wB.addGeom(makeCylinder(0.018, 0.018, width * 0.92, 6, true), xform(0, Math.cos(a) * lugR, Math.sin(a) * lugR, 0, 0, Math.PI * 0.5), MAT_DARK_MET);
+      }
+
+      // 6. 6 Deep-Dish Sculpted Dual-Strut Y-Spokes connecting hub-motor drum to outer beadlock barrel
+      const spLen = rRim * 0.54;
+      const spMid = rRim * 0.64;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        for (const side of [-1, 1]) {
+          for (const fork of [-0.14, 0.14]) {
+            const af = a + fork;
+            const m = Mat4.create();
+            Mat4.fromTranslation(m, side * (hw * 0.54), Math.cos(af) * spMid, Math.sin(af) * spMid);
+            Mat4.rotateX(m, m, af - fork * 0.65);
+            Mat4.rotateZ(m, m, -side * 0.24);
+            wB.addGeom(makeBox(0.044, spLen, 0.046), m, MAT_TITAN);
+          }
+        }
       }
     }
+
     return createMesh(gl, wB.build());
   }
 

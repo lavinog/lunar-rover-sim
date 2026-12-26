@@ -168,17 +168,22 @@ window.LunarSim = window.LunarSim || {};
       if (trackMask > 0.001) {
         vec2 trackUv = vWorldPos.xz / uTrackSpan;
         float tStep = 1.0 / 512.0;
-        float c0 = texture(uTrackTex, trackUv).r;
-        float cL = texture(uTrackTex, trackUv - vec2(tStep, 0.0)).r;
-        float cR = texture(uTrackTex, trackUv + vec2(tStep, 0.0)).r;
-        float cD = texture(uTrackTex, trackUv - vec2(0.0, tStep)).r;
-        float cU = texture(uTrackTex, trackUv + vec2(0.0, tStep)).r;
-        trackDarken = c0 * trackMask;
-        // Perturb normal along pressed tire ruts so grazing sun highlights track edges!
-        vec3 trackPerturb = vec3((cL - cR) * 1.45 * trackMask, 0.0, (cD - cU) * 1.45 * trackMask);
+        vec2 t0 = texture(uTrackTex, trackUv).rg;
+        vec2 tL = texture(uTrackTex, trackUv - vec2(tStep, 0.0)).rg;
+        vec2 tR = texture(uTrackTex, trackUv + vec2(tStep, 0.0)).rg;
+        vec2 tD = texture(uTrackTex, trackUv - vec2(0.0, tStep)).rg;
+        vec2 tU = texture(uTrackTex, trackUv + vec2(0.0, tStep)).rg;
+        // Sculpted height profile: recessed tire rut (-R) flanked by raised displaced dust berms (+G)
+        float hL = tL.g * 0.65 - tL.r * 1.25;
+        float hR = tR.g * 0.65 - tR.r * 1.25;
+        float hD = tD.g * 0.65 - tD.r * 1.25;
+        float hU = tU.g * 0.65 - tU.r * 1.25;
+        trackDarken = t0.r * trackMask;
+        float bermMask = t0.g * trackMask;
+        vec3 trackPerturb = vec3((hL - hR) * 1.85 * trackMask, 0.0, (hD - hU) * 1.85 * trackMask);
         N = normalize(N + trackPerturb);
-        // Disturbed lunar regolith is distinctly darker than undisturbed fairy-castle dust
-        albedo *= (1.0 - trackDarken * 0.44);
+        // Disturbed rut floor darkens dramatically; raised outer displaced dust berms subtly catch grazing light
+        albedo *= (1.0 - trackDarken * 0.48 + bermMask * 0.08);
       }
     }
 

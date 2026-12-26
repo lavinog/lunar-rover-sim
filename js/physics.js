@@ -75,6 +75,7 @@ window.LunarSim = window.LunarSim || {};
         spinVel: 0,
         steer: 0,
         load: 0,
+        sinkage: 0, // Bekker regolith dust submersion depth (meters)
         slipSpeed: 0,
         skidRatio: 0,
         justLandedVel: 0,
@@ -104,6 +105,7 @@ window.LunarSim = window.LunarSim || {};
         w.suspLen = this.spec.suspRest;
         w.spinVel = 0;
         w.grounded = false;
+        w.sinkage = 0;
       }
     }
 
@@ -133,6 +135,7 @@ window.LunarSim = window.LunarSim || {};
         w.suspLen = this.spec ? this.spec.suspRest : 0.68;
         w.spinVel = 0;
         w.grounded = false;
+        w.sinkage = 0;
       }
     }
 
@@ -231,13 +234,24 @@ window.LunarSim = window.LunarSim || {};
         getNormal(probeX, probeZ, w.contactNormal);
 
         const upY = Math.max(0.25, up[1]);
-        const distToGround = (w.worldMountPos[1] - groundY) / upY;
+        const maxSink = sp.wheelRadius * 0.28;
+        const distToSurface = (w.worldMountPos[1] - groundY) / upY;
         const wasGrounded = w.grounded;
 
-        if (distToGround < maxReach && up[1] > 0.15) {
+        if (distToSurface < maxReach + 0.02 && up[1] > 0.15) {
           w.grounded = true;
           groundedCount++;
-          const comp = clamp(maxReach - distToGround, 0, maxTravel + 0.18);
+
+          // Bekker lunar regolith sinkage: wheels physically submerge 14%-28% of radius into loose top dust!
+          // Sinks slightly deeper under heavy suspension load, wheelspin digging, or jump touchdown!
+          const loadSink = clamp(w.load / (sp.mass * 2.2), 0, 1.2) * (sp.wheelRadius * 0.11);
+          const slipDig = clamp(w.skidRatio * 0.032, 0, 0.042);
+          const targetSink = clamp(sp.wheelRadius * 0.155 + loadSink + slipDig, sp.wheelRadius * 0.13, maxSink);
+          w.sinkage += (targetSink - w.sinkage) * clamp(dt * 14.0, 0, 1);
+
+          // Suspension reacts against compacted sub-regolith at (groundY - w.sinkage) so tire physically submerges!
+          const distToCompacted = (w.worldMountPos[1] - (groundY - w.sinkage)) / upY;
+          const comp = clamp(maxReach - distToCompacted, 0, maxTravel + 0.18);
           w.prevCompression = w.compression;
           w.compression = comp;
           w.suspLen = clamp(sp.suspRest - comp, sp.suspMin, sp.suspRest);
@@ -254,10 +268,17 @@ window.LunarSim = window.LunarSim || {};
 
           if (!wasGrounded && compVel > 1.8) {
             w.justLandedVel = Math.max(w.justLandedVel, compVel);
+            // Hard landing plunges wheel deeper into fluffy regolith momentarily
+            w.sinkage = Math.min(maxSink, w.sinkage + clamp(compVel * 0.012, 0, 0.09));
             this.impactIntensity = Math.min(1.0, Math.max(this.impactIntensity, compVel / 14.0));
           }
 
           Vec3.addScaled(w.worldHubPos, w.worldMountPos, up, -w.suspLen);
+          // Clamp hub so bottom of tire visibly submerges by w.sinkage into rendered terrain surface
+          const minHubY = groundY + sp.wheelRadius - maxSink;
+          const maxHubY = groundY + sp.wheelRadius - w.sinkage * 0.85;
+          if (w.worldHubPos[1] > maxHubY) w.worldHubPos[1] = maxHubY;
+          if (w.worldHubPos[1] < minHubY) w.worldHubPos[1] = minHubY;
           Vec3.set(w.contactPos, w.worldHubPos[0], groundY, w.worldHubPos[2]);
 
           const fnX = up[0] * 0.55 + w.contactNormal[0] * 0.45;
@@ -352,6 +373,7 @@ window.LunarSim = window.LunarSim || {};
         } else {
           w.grounded = false;
           w.load = 0;
+          w.sinkage *= Math.exp(-dt * 12.0);
           w.prevCompression = w.compression;
           w.compression = 0;
           w.suspLen += (sp.suspRest - w.suspLen) * clamp(dt * 12.0, 0, 1);
@@ -578,12 +600,12 @@ window.LunarSim = window.LunarSim || {};
         const wheelSurfaceSpeed = Math.abs(w.spinVel * sp.wheelRadius);
         const motionEnergy = Math.max(wheelSurfaceSpeed, this.speed);
 
-        if (terrain && motionEnergy > 0.35) {
+        if (terrain && (motionEnergy > 0.20 || w.sinkage > 0.04)) {
           const cs = Math.cos(w.steer), sn = Math.sin(w.steer);
           const dirX = fwd[0] * cs + right[0] * sn;
           const dirZ = fwd[2] * cs + right[2] * sn;
-          const loadNorm = clamp(w.load / 650.0, 0.25, 1.35);
-          terrain.stampTireTrack(w.contactPos[0], w.contactPos[2], dirX, dirZ, loadNorm);
+          const loadNorm = clamp(w.load / 620.0 + w.sinkage * 4.5, 0.35, 1.55);
+          terrain.stampTireTrack(w.contactPos[0], w.contactPos[2], dirX, dirZ, loadNorm, sp.wheelWidth, w.sinkage);
         }
 
         if (w.justLandedVel > 2.2) {

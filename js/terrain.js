@@ -331,7 +331,7 @@ window.LunarSim = window.LunarSim || {};
       this.trackCanvas.width = this.trackTexSize;
       this.trackCanvas.height = this.trackTexSize;
       this.trackCtx = this.trackCanvas.getContext('2d');
-      this.trackCtx.fillStyle = 'rgb(0, 128, 128)';
+      this.trackCtx.fillStyle = 'rgb(0, 0, 128)'; // R=rut depth, G=displaced outer berm height
       this.trackCtx.fillRect(0, 0, this.trackTexSize, this.trackTexSize);
       this.trackTex = NS.Textures.createTexture2D(gl, this.trackTexSize, this.trackTexSize, this.trackCanvas, {
         mipmap: false,
@@ -599,7 +599,7 @@ window.LunarSim = window.LunarSim || {};
 
       if (Math.abs(cellX - this.lastClearedCellX) > 4 || Math.abs(cellZ - this.lastClearedCellZ) > 4) {
         const ctx = this.trackCtx;
-        ctx.fillStyle = 'rgb(0, 128, 128)';
+        ctx.fillStyle = 'rgb(0, 0, 128)';
         const dx = clamp(cellX - this.lastClearedCellX, -64, 64);
         const dz = clamp(cellZ - this.lastClearedCellZ, -64, 64);
         if (dx !== 0) {
@@ -625,30 +625,38 @@ window.LunarSim = window.LunarSim || {};
       }
     }
 
-    stampTireTrack(wx, wz, dirX, dirZ, loadIntensity) {
+    stampTireTrack(wx, wz, dirX, dirZ, loadIntensity, wheelWidth = 0.34, sinkage = 0.08) {
       const texelsPerMeter = this.trackTexSize / this.trackWorldSpan;
       const tx = (((wx * texelsPerMeter) % this.trackTexSize) + this.trackTexSize) % this.trackTexSize;
       const tz = (((wz * texelsPerMeter) % this.trackTexSize) + this.trackTexSize) % this.trackTexSize;
       const ctx = this.trackCtx;
-      const alpha = clamp(loadIntensity * 0.55, 0.08, 0.72);
+      const depthAlpha = clamp(loadIntensity * 0.58 + sinkage * 2.2, 0.14, 0.85);
+      const bermAlpha = clamp(depthAlpha * 0.65, 0.08, 0.62);
       const ang = Math.atan2(dirZ, dirX);
+      const halfW = clamp(wheelWidth * texelsPerMeter * 0.55, 0.9, 2.4);
 
       const drawAt = (px, py) => {
         ctx.save();
         ctx.translate(px, py);
         ctx.rotate(ang);
-        ctx.fillStyle = `rgba(235, 128, 128, ${alpha})`;
-        ctx.fillRect(-1.4, -1.6, 2.8, 3.2);
-        ctx.fillStyle = `rgba(110, 128, 128, ${alpha * 0.45})`;
-        ctx.fillRect(-0.5, -1.5, 1.0, 3.0);
+        // Raised displaced dust berms pushed up along both flanks of the submerged tire (G channel)
+        ctx.fillStyle = `rgba(0, 235, 128, ${bermAlpha})`;
+        ctx.fillRect(-1.5, -halfW - 1.15, 3.0, 1.1);
+        ctx.fillRect(-1.5,  halfW + 0.05, 3.0, 1.1);
+        // Deep pressed dark tire rut center (R channel)
+        ctx.fillStyle = `rgba(245, 0, 128, ${depthAlpha})`;
+        ctx.fillRect(-1.5, -halfW, 3.0, halfW * 2.0);
+        // Chevron cleat impression across the rut floor
+        ctx.fillStyle = `rgba(115, 0, 128, ${depthAlpha * 0.48})`;
+        ctx.fillRect(-0.55, -halfW * 0.9, 1.1, halfW * 1.8);
         ctx.restore();
       };
 
       drawAt(tx, tz);
-      if (tx < 5) drawAt(tx + this.trackTexSize, tz);
-      else if (tx > this.trackTexSize - 5) drawAt(tx - this.trackTexSize, tz);
-      if (tz < 5) drawAt(tx, tz + this.trackTexSize);
-      else if (tz > this.trackTexSize - 5) drawAt(tx, tz - this.trackTexSize);
+      if (tx < 6) drawAt(tx + this.trackTexSize, tz);
+      else if (tx > this.trackTexSize - 6) drawAt(tx - this.trackTexSize, tz);
+      if (tz < 6) drawAt(tx, tz + this.trackTexSize);
+      else if (tz > this.trackTexSize - 6) drawAt(tx, tz - this.trackTexSize);
 
       this.trackDirty = true;
     }

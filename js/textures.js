@@ -207,17 +207,19 @@ window.LunarSim = window.LunarSim || {};
         const meshB = Math.abs(Math.sin((u * 24 - v * 24) * Math.PI));
         const mesh = Math.max(smoothstep(0.75, 0.96, meshA), smoothstep(0.75, 0.96, meshB));
 
-        // Bold herringbone chevron cleats (Apollo LRV style)
-        const vSym = Math.abs(v - 0.5) * 2.0; // 0 at center, 1 at edges
-        const chevPhase = (u * 12.0 + vSym * 0.65) % 1.0;
-        const cleat = smoothstep(0.18, 0.25, chevPhase) * (1.0 - smoothstep(0.45, 0.52, chevPhase)) * (1.0 - smoothstep(0.86, 0.96, vSym));
+        // Bold herringbone chevron cleats (Apollo LRV style) concentrated on tread crown, ribbed sidewalls on edges
+        const vSym = Math.abs(v - 0.5) * 2.0; // 0 at center, 1 at rim bead
+        const onTread = 1.0 - smoothstep(0.58, 0.74, vSym);
+        const chevPhase = (u * 14.0 + vSym * 0.9) % 1.0;
+        const cleat = smoothstep(0.16, 0.24, chevPhase) * (1.0 - smoothstep(0.46, 0.54, chevPhase)) * onTread;
+        const sidewallRib = smoothstep(0.68, 0.80, vSym) * (0.5 + 0.5 * Math.sin(u * 36.0 * Math.PI * 2));
 
-        const h = clamp(0.15 + mesh * 0.32 + cleat * 0.53, 0, 1);
+        const h = clamp(0.14 + mesh * 0.28 * onTread + cleat * 0.56 + sidewallRib * 0.18, 0, 1);
         heights[y * size + x] = h;
 
-        // Titanium silver-gray mesh with slight lunar dust coating inside grooves
-        const dust = (1.0 - cleat) * 0.45;
-        const col = clamp(0.28 + mesh * 0.22 + cleat * 0.36 - dust * 0.1, 0.12, 0.85);
+        // Titanium mesh & rubber with subtle powdery lunar dust caught inside tread valleys
+        const dust = (1.0 - cleat) * onTread * 0.52 + (1.0 - onTread) * 0.25;
+        const col = clamp(0.24 + mesh * 0.20 * onTread + cleat * 0.34 - dust * 0.08 + sidewallRib * 0.06, 0.10, 0.82);
         const idx = (y * size + x) * 4;
         albedo[idx] = Math.round(col * 255);
         albedo[idx + 1] = Math.round(col * 0.98 * 255);
